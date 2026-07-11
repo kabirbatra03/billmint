@@ -24,7 +24,16 @@ export async function POST(request: Request) {
 
     // Embed the scanned photo (query), then cosine-search the vendor's product
     // vectors. Only embedded products participate; the rest need a backfill.
-    const queryVec = await embedImage(image, media_type);
+    let queryVec: number[];
+    try {
+      queryVec = await embedImage(image, media_type);
+    } catch (err) {
+      console.error('[api] scan embed failed', (err as Error)?.message);
+      return Response.json(
+        { error: 'Scanning is temporarily unavailable — please try again in a moment.' },
+        { status: 503 },
+      );
+    }
     const [prods, vars] = await Promise.all([
       db.execute({
         sql: `select p.*, vector_distance_cos(p.embedding, vector32(?)) as distance

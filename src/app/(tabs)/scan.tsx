@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { colors, radius } from '@/theme/tokens';
@@ -35,6 +36,17 @@ export default function Scan() {
     } finally {
       setCapturing(false);
     }
+  }
+
+  async function pickFromLibrary() {
+    // The iOS simulator has no camera — this lets you scan any image from the
+    // photo library (drag one into the simulator to add it) through the same flow.
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.5, base64: true });
+    const asset = res.assets?.[0];
+    if (res.canceled || !asset?.base64) return;
+    reset();
+    void runScan({ image: asset.base64, uri: asset.uri, media_type: asset.mimeType ?? 'image/jpeg' }).catch(() => {});
+    router.push('/scan-result');
   }
 
   function onBarcode(result: BarcodeScanningResult) {
@@ -133,6 +145,15 @@ export default function Scan() {
             <Text variant="caption" color={colors.white} style={{ opacity: 0.6 }}>
               {capturing ? 'Capturing…' : 'Take Photo'}
             </Text>
+            <Pressable
+              onPress={pickFromLibrary}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}
+            >
+              <Icon name="image" size={16} color={colors.white} />
+              <Text variant="captionStrong" color={colors.white}>
+                Pick from library
+              </Text>
+            </Pressable>
           </>
         ) : (
           <View style={{ height: 88, alignItems: 'center', justifyContent: 'center' }}>
