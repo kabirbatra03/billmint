@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
@@ -151,7 +152,11 @@ function ProductCard({ product: p }: { product: Product }) {
     <Pressable onPress={() => router.push('/add-item')}>
       <Card elevated style={{ gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <IconTile icon={v.icon} bg={v.tintBg} tint={v.tint} size={56} rounded={radius.md} iconSize={26} />
+          {p.image_uri ? (
+            <Image source={{ uri: p.image_uri }} style={{ width: 56, height: 56, borderRadius: radius.md }} contentFit="cover" />
+          ) : (
+            <IconTile icon={v.icon} bg={v.tintBg} tint={v.tint} size={56} rounded={radius.md} iconSize={26} />
+          )}
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <Text variant="bodyStrong" style={{ flex: 1 }}>

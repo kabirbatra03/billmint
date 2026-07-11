@@ -41,9 +41,14 @@ export function embedText(text: string): Promise<number[]> {
   return embed([{ type: 'text', text }], 'document');
 }
 
-/** Embed a scanned photo (the query side of the search). */
-export function embedImage(base64: string, mediaType: string): Promise<number[]> {
-  return embed([{ type: 'image_base64', image_base64: `data:${mediaType};base64,${base64}` }], 'query');
+/** Embed a photo. Use 'query' for a scanned photo, 'document' for a product's
+ *  reference photo (photo↔photo matching). */
+export function embedImage(
+  base64: string,
+  mediaType: string,
+  inputType: 'query' | 'document' = 'query',
+): Promise<number[]> {
+  return embed([{ type: 'image_base64', image_base64: `data:${mediaType};base64,${base64}` }], inputType);
 }
 
 /** Bind-arg for libSQL `vector32(?)` — a JSON array string like "[0.1,0.2,...]". */

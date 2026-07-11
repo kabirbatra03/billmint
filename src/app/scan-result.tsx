@@ -163,7 +163,11 @@ function MatchCard({ match }: { match: ScanMatch }) {
 
       <View style={{ padding: 16, gap: 14 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <IconTile icon={visual.icon} bg={visual.tintBg} tint={visual.tint} size={52} iconSize={24} />
+          {product.image_uri ? (
+            <Image source={{ uri: product.image_uri }} style={{ width: 52, height: 52, borderRadius: radius.md }} contentFit="cover" />
+          ) : (
+            <IconTile icon={visual.icon} bg={visual.tintBg} tint={visual.tint} size={52} iconSize={24} />
+          )}
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong">{product.name}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>

@@ -3,23 +3,34 @@
 import type { InStatement } from '@libsql/client';
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
-import { embedText, productEmbeddingText, toVec32Arg, hasVoyageKey } from '@/lib/embeddings';
+import { embedText, embedImage, productEmbeddingText, toVec32Arg, hasVoyageKey } from '@/lib/embeddings';
 import type { NewProduct, Product, ProductVariant } from '@/types/db';
 
-/** Compute + store a product's scan embedding. Never throws — a Voyage outage or
- *  missing key must not block saving the product (it just isn't scannable yet). */
+/** Compute + store a product's scan embedding. When a photo is given, embed the
+ *  photo (photo↔photo matching) and store it as image_uri; otherwise fall back
+ *  to embedding the product's text. Never throws — a Voyage outage or missing
+ *  key must not block saving the product (it just isn't scannable yet). */
 export async function updateProductEmbedding(
   id: string,
   userId: string,
   p: { name: string; category?: string | null; sizes?: string[]; colors?: string[] },
+  image?: string,
 ): Promise<void> {
   if (!hasVoyageKey()) return;
   try {
-    const vec = await embedText(productEmbeddingText(p));
-    await db.execute({
-      sql: 'update products set embedding = vector32(?) where id = ? and user_id = ?',
-      args: [toVec32Arg(vec), id, userId],
-    });
+    if (image) {
+      const vec = await embedImage(image, 'image/jpeg', 'document');
+      await db.execute({
+        sql: 'update products set embedding = vector32(?), image_uri = ? where id = ? and user_id = ?',
+        args: [toVec32Arg(vec), `data:image/jpeg;base64,${image}`, id, userId],
+      });
+    } else {
+      const vec = await embedText(productEmbeddingText(p));
+      await db.execute({
+        sql: 'update products set embedding = vector32(?) where id = ? and user_id = ?',
+        args: [toVec32Arg(vec), id, userId],
+      });
+    }
   } catch (err) {
     console.error('[api] product embedding failed', (err as Error)?.message);
   }
@@ -52,6 +63,7 @@ export function mapProduct(r: Record<string, unknown>, variants: ProductVariant[
     created_at: r.created_at as string,
     updated_at: r.updated_at as string,
     variants,
+    image_uri: (r.image_uri as string) ?? null,
   };
 }
 
@@ -130,12 +142,12 @@ export async function POST(request: Request) {
     ];
     await db.batch(stmts, 'write');
 
-    await updateProductEmbedding(id, userId, {
-      name: input.name,
-      category: input.category ?? null,
-      sizes: input.sizes ?? [],
-      colors: input.colors ?? [],
-    });
+    await updateProductEmbedding(
+      id,
+      userId,
+      { name: input.name, category: input.category ?? null, sizes: input.sizes ?? [], colors: input.colors ?? [] },
+      input.image,
+    );
 
     const [prod, vars] = await Promise.all([
       db.execute({ sql: 'select * from products where id = ?', args: [id] }),

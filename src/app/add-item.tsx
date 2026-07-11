@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { SaveFormat, ImageManipulator } from 'expo-image-manipulator';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { Card, GradientCard } from '@/components/ui/card';
@@ -108,7 +111,28 @@ export default function AddItem() {
   const [variantQty, setVariantQty] = useState<Record<string, string>>({});
   const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
+  const [photo, setPhoto] = useState<string | null>(null); // base64 JPEG (~512px)
   const [error, setError] = useState<string | null>(null);
+
+  async function pickPhoto(source: 'camera' | 'library') {
+    setError(null);
+    if (source === 'camera') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        setError('Camera permission is needed to take a product photo.');
+        return;
+      }
+    }
+    const res = await (source === 'camera'
+      ? ImagePicker.launchCameraAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 })
+      : ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 }));
+    const asset = res.assets?.[0];
+    if (res.canceled || !asset?.uri) return;
+    // Shrink to a small square thumbnail we embed + store (keeps the row light).
+    const rendered = await ImageManipulator.manipulate(asset.uri).resize({ width: 512 }).renderAsync();
+    const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.6, base64: true });
+    if (out.base64) setPhoto(out.base64);
+  }
 
   const { data: products } = useProducts();
   const categoryOptions = useMemo(() => {
@@ -151,6 +175,7 @@ export default function AddItem() {
         sell_paise: rupeesToPaise(sell),
         low_stock_threshold: 5,
         variants,
+        image: photo ?? undefined,
       });
       router.back(); // list refetches via query invalidation
     } catch (e) {
@@ -217,18 +242,43 @@ export default function AddItem() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: insets.bottom + 100 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-            <View style={{ width: 84, height: 84, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.card }}>
-              <Icon name="camera" size={22} color={colors.textTertiary} />
-              <Text variant="caption" color={colors.textTertiary}>
-                Photo
-              </Text>
-            </View>
+            <Pressable
+              onPress={() => pickPhoto('library')}
+              style={{ width: 84, height: 84, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden', borderWidth: 1.5, borderStyle: photo ? 'solid' : 'dashed', borderColor: photo ? colors.border : colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.card }}
+            >
+              {photo ? (
+                <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+              ) : (
+                <>
+                  <Icon name="camera" size={22} color={colors.textTertiary} />
+                  <Text variant="caption" color={colors.textTertiary}>
+                    Photo
+                  </Text>
+                </>
+              )}
+            </Pressable>
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="bodyStrong">Product photo</Text>
-              <Text variant="caption">Makes it easy to identify</Text>
-              <Text variant="captionStrong" color={colors.teal} style={{ marginTop: 4 }}>
-                Upload image
-              </Text>
+              <Text variant="caption">Used to recognise it when you scan</Text>
+              <View style={{ flexDirection: 'row', gap: 16, marginTop: 6 }}>
+                <Pressable onPress={() => pickPhoto('camera')}>
+                  <Text variant="captionStrong" color={colors.teal}>
+                    Take photo
+                  </Text>
+                </Pressable>
+                <Pressable onPress={() => pickPhoto('library')}>
+                  <Text variant="captionStrong" color={colors.teal}>
+                    Choose
+                  </Text>
+                </Pressable>
+                {photo ? (
+                  <Pressable onPress={() => setPhoto(null)}>
+                    <Text variant="captionStrong" color={colors.textTertiary}>
+                      Remove
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           </View>
 

@@ -19,7 +19,8 @@ create table if not exists products (
   low_stock_threshold integer not null default 5,
   created_at          text not null,
   updated_at          text not null,
-  embedding           F32_BLOB(1024)   -- Voyage multimodal vector for image scan; null until embedded
+  embedding           F32_BLOB(1024),  -- Voyage multimodal vector for image scan; null until embedded
+  image_uri           text             -- small product photo (data URI) for photo↔photo scan + display
 );
 create index if not exists products_user_idx on products (user_id);
 create unique index if not exists products_user_code_uidx

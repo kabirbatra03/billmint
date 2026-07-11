@@ -15,7 +15,7 @@ const JSON_COLS = new Set<keyof Product>(['sizes', 'colors']);
 
 export async function PATCH(request: Request, { id }: { id: string }) {
   return withUser(request, async (userId) => {
-    const patch = (await request.json()) as Partial<Product> & { variants?: DraftVariant[] };
+    const patch = (await request.json()) as Partial<Product> & { variants?: DraftVariant[]; image?: string };
     const now = new Date().toISOString();
     const replaceVariants = Array.isArray(patch.variants);
 
@@ -64,8 +64,11 @@ export async function PATCH(request: Request, { id }: { id: string }) {
       (vars.rows as unknown as Record<string, unknown>[]).map(mapVariant),
     );
 
-    // Re-embed when any field feeding the scan text changed.
-    if (['name', 'category', 'sizes', 'colors'].some((k) => k in patch)) {
+    // A new photo re-embeds photo↔photo; otherwise re-embed the text only when a
+    // text field changed AND the product has no photo (a photo takes precedence).
+    if (patch.image) {
+      await updateProductEmbedding(id, userId, product, patch.image);
+    } else if (!product.image_uri && ['name', 'category', 'sizes', 'colors'].some((k) => k in patch)) {
       await updateProductEmbedding(id, userId, product);
     }
 
