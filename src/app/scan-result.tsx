@@ -1,15 +1,26 @@
-import { Pressable, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { Card } from '@/components/ui/card';
 import { IconTile } from '@/components/ui/icon-tile';
 import { colors, radius } from '@/theme/tokens';
+import { formatPaise } from '@/lib/format';
+import { productVisual } from '@/lib/product-display';
+import { useScan } from '@/providers/scan-provider';
+import type { ScanMatch } from '@/hooks/use-scan';
+import { useCart } from '@/providers/cart-provider';
 
 export default function ScanResult() {
   const insets = useSafeAreaInsets();
+  const { photoUri, result, pending, error } = useScan();
+
+  const title = pending ? 'Identifying…' : error ? 'Scan Failed' : 'Scan Results';
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.pageBg }}>
       <View style={{ backgroundColor: colors.card, paddingTop: insets.top + 8, paddingBottom: 12, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -17,81 +28,163 @@ export default function ScanResult() {
           <Icon name="chevron-left" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text variant="h1" style={{ flex: 1 }}>
-          Barcode Matched
+          {title}
         </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.tintSlate, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 }}>
+        <Pressable onPress={() => router.back()} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.tintSlate, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 8 }}>
           <Icon name="rotate-ccw" size={14} color={colors.textSecondary} />
           <Text variant="captionStrong">Rescan</Text>
-        </View>
+        </Pressable>
       </View>
 
       <Screen scroll contentStyle={{ padding: 16, gap: 16, paddingTop: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 16, height: 46 }}>
-          <Icon name="search" size={18} color={colors.textTertiary} />
-          <Text variant="body">Search by name or SKU...</Text>
-        </View>
+        {/* Captured photo + what the model saw */}
+        {photoUri ? (
+          <Card padded={false} elevated style={{ overflow: 'hidden', flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Image source={{ uri: photoUri }} style={{ width: 72, height: 88 }} contentFit="cover" />
+            <View style={{ flex: 1, paddingVertical: 12, paddingRight: 12, gap: 4 }}>
+              {pending ? (
+                <Text variant="bodyStrong">Looking at your photo…</Text>
+              ) : result?.detected.label ? (
+                <>
+                  <Text variant="bodyStrong">{result.detected.label}</Text>
+                  {result.detected.attributes.length > 0 ? (
+                    <Text variant="caption">{result.detected.attributes.slice(0, 4).join(' · ')}</Text>
+                  ) : null}
+                </>
+              ) : (
+                <Text variant="bodyStrong">Captured photo</Text>
+              )}
+            </View>
+          </Card>
+        ) : null}
 
-        <Card padded={false} elevated style={{ overflow: 'hidden' }}>
-          <View style={{ backgroundColor: colors.tintEmerald, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Icon name="check-circle" size={16} color={colors.emerald700} />
-            <Text variant="captionStrong" color={colors.emerald700}>
-              Barcode Match
+        {pending ? (
+          <View style={{ alignItems: 'center', gap: 12, paddingVertical: 32 }}>
+            <ActivityIndicator color={colors.teal} />
+            <Text variant="body" color={colors.textSecondary}>
+              Matching against your inventory…
             </Text>
           </View>
-          <View style={{ padding: 16, gap: 14 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <IconTile icon="shopping-bag" bg={colors.tintOrange} tint={colors.orange} size={52} iconSize={24} />
-              <View style={{ flex: 1 }}>
-                <Text variant="bodyStrong">Floral Kurti Set</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-                  <Text variant="caption">KRT-001</Text>
-                  <Pill label="Kurtis" />
-                  <Pill label="24 pcs" />
-                </View>
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 20, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
-              <View>
-                <Text variant="caption">Cost</Text>
-                <Text variant="amount">₹1,000</Text>
-              </View>
-              <View>
-                <Text variant="caption">Sell</Text>
-                <Text variant="amount" color={colors.teal}>
-                  ₹1,750
-                </Text>
-              </View>
-              <Pill label="+75%" />
-              <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                <Pressable onPress={() => router.push('/variant-select')} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
-                  <Icon name="plus" size={14} color={colors.teal} />
-                  <Text variant="captionStrong" color={colors.teal}>
-                    Size
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </Card>
-
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <IconTile icon="refresh-cw" bg={colors.tintSlate} tint={colors.textSecondary} size={40} />
-          <View style={{ flex: 1 }}>
-            <Text variant="bodyStrong">Not what you scanned?</Text>
-            <Text variant="caption">Try rescanning with better lighting, or search above</Text>
-          </View>
-          <Pressable onPress={() => router.back()} style={{ backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
-            <Text variant="captionStrong" color={colors.teal}>
-              Rescan
+        ) : error ? (
+          <Card style={{ gap: 6 }}>
+            <Text variant="bodyStrong">Couldn't scan that</Text>
+            <Text variant="caption">{error.message}</Text>
+            <Pressable onPress={() => router.back()} style={{ alignSelf: 'flex-start', marginTop: 8, backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
+              <Text variant="captionStrong" color={colors.teal}>
+                Try again
+              </Text>
+            </Pressable>
+          </Card>
+        ) : result && result.matches.length > 0 ? (
+          <>
+            <Text variant="caption" style={{ marginTop: 4 }}>
+              {result.matches.length} match{result.matches.length > 1 ? 'es' : ''} in your inventory, best first
             </Text>
-          </Pressable>
-        </Card>
+            {result.matches.map((m) => (
+              <MatchCard key={m.product.id} match={m} />
+            ))}
+          </>
+        ) : (
+          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <IconTile icon="search" bg={colors.tintSlate} tint={colors.textSecondary} size={40} />
+            <View style={{ flex: 1 }}>
+              <Text variant="bodyStrong">No confident match</Text>
+              <Text variant="caption">Try rescanning with better lighting, or search by name</Text>
+            </View>
+            <Pressable onPress={() => router.replace('/product-search')} style={{ backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
+              <Text variant="captionStrong" color={colors.teal}>
+                Search
+              </Text>
+            </Pressable>
+          </Card>
+        )}
 
-        <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>
-          Tap Add on a product above, then bill or add to cart
-        </Text>
+        {result && result.matches.length > 0 ? (
+          <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>
+            Tap Add on a match to put it in the cart
+          </Text>
+        ) : null}
       </Screen>
     </View>
+  );
+}
+
+function confidenceStyle(confidence: number): { label: string; tint: string; bg: string } {
+  if (confidence >= 75) return { label: 'High match', tint: colors.emerald700, bg: colors.tintEmerald };
+  if (confidence >= 50) return { label: 'Likely', tint: colors.orange, bg: colors.tintOrange };
+  return { label: 'Low match', tint: colors.textSecondary, bg: colors.tintSlate };
+}
+
+function MatchCard({ match }: { match: ScanMatch }) {
+  const { product, confidence, reason } = match;
+  const visual = productVisual(product.category);
+  const conf = confidenceStyle(confidence);
+  const { addItem } = useCart();
+  const [added, setAdded] = useState(false);
+
+  function onAdd() {
+    addItem({ product_id: product.id, name: product.name, variant: null, unit_price_paise: product.sell_paise });
+    setAdded(true);
+  }
+
+  return (
+    <Card padded={false} elevated style={{ overflow: 'hidden' }}>
+      {/* Confidence header */}
+      <View style={{ backgroundColor: conf.bg, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Icon name="target" size={15} color={conf.tint} />
+          <Text variant="captionStrong" color={conf.tint}>
+            {conf.label}
+          </Text>
+        </View>
+        <Text variant="captionStrong" color={conf.tint}>
+          {confidence}%
+        </Text>
+      </View>
+      {/* Confidence bar */}
+      <View style={{ height: 4, backgroundColor: colors.tintSlate }}>
+        <View style={{ height: 4, width: `${confidence}%`, backgroundColor: conf.tint }} />
+      </View>
+
+      <View style={{ padding: 16, gap: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconTile icon={visual.icon} bg={visual.tintBg} tint={visual.tint} size={52} iconSize={24} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">{product.name}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+              {product.code ? <Text variant="caption">{product.code}</Text> : null}
+              {product.category ? <Pill label={product.category} /> : null}
+              <Pill label={`${product.qty} ${product.unit}`} />
+            </View>
+            {reason ? (
+              <Text variant="caption" style={{ marginTop: 4 }}>
+                {reason}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 20, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
+          <View>
+            <Text variant="caption">Sell</Text>
+            <Text variant="amount" color={colors.teal}>
+              {formatPaise(product.sell_paise)}
+            </Text>
+          </View>
+          <View style={{ flex: 1, alignItems: 'flex-end' }}>
+            <Pressable
+              onPress={onAdd}
+              disabled={added}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: added ? colors.tintEmerald : colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}
+            >
+              <Icon name={added ? 'check' : 'plus'} size={14} color={added ? colors.emerald700 : colors.teal} />
+              <Text variant="captionStrong" color={added ? colors.emerald700 : colors.teal}>
+                {added ? 'Added' : 'Add'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Card>
   );
 }
 

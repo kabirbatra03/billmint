@@ -14,6 +14,7 @@ import {
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { QueryProvider } from '@/providers/query-provider';
 import { CartProvider } from '@/providers/cart-provider';
+import { ScanProvider } from '@/providers/scan-provider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -70,7 +71,9 @@ export default function RootLayout() {
         <QueryProvider>
           <AuthProvider>
             <CartProvider>
-              <RootNavigator />
+              <ScanProvider>
+                <RootNavigator />
+              </ScanProvider>
             </CartProvider>
           </AuthProvider>
         </QueryProvider>
