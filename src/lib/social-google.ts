@@ -10,16 +10,26 @@
 // native Google sign-in works in a dev build).
 
 import { Platform } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { authClient } from '@/lib/auth-client';
+
+// In Expo Go the native module is absent. We must NOT even require() it there —
+// Metro's dev error overlay surfaces a factory throw even if we catch it — so
+// gate on the runtime up front and only require it in a dev/standalone build.
+const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 type GoogleModule = typeof import('@react-native-google-signin/google-signin');
 let googleMod: GoogleModule | null | undefined;
 
 function loadGoogle(): GoogleModule | null {
   if (googleMod !== undefined) return googleMod;
+  if (IS_EXPO_GO) {
+    googleMod = null;
+    return null;
+  }
   try {
     // require (not a static import) so the native module is only touched at call
-    // time; in Expo Go this throws and we fall back to "unavailable".
+    // time, and only in a build that actually has it.
     googleMod = require('@react-native-google-signin/google-signin') as GoogleModule;
   } catch {
     googleMod = null;
