@@ -30,6 +30,7 @@ async function addColumnIfMissing(table, column, ddl) {
 }
 await addColumnIfMissing('products', 'colors', "colors text not null default '[]'");
 await addColumnIfMissing('invoice_items', 'variant_id', 'variant_id text');
+await addColumnIfMissing('products', 'embedding', 'embedding F32_BLOB(1024)');
 
 const { rows } = await db.execute(
   "select name from sqlite_master where type='table' order by name",

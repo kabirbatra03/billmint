@@ -3,7 +3,27 @@
 import type { InStatement } from '@libsql/client';
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
+import { embedText, productEmbeddingText, toVec32Arg, hasVoyageKey } from '@/lib/embeddings';
 import type { NewProduct, Product, ProductVariant } from '@/types/db';
+
+/** Compute + store a product's scan embedding. Never throws — a Voyage outage or
+ *  missing key must not block saving the product (it just isn't scannable yet). */
+export async function updateProductEmbedding(
+  id: string,
+  userId: string,
+  p: { name: string; category?: string | null; sizes?: string[]; colors?: string[] },
+): Promise<void> {
+  if (!hasVoyageKey()) return;
+  try {
+    const vec = await embedText(productEmbeddingText(p));
+    await db.execute({
+      sql: 'update products set embedding = vector32(?) where id = ? and user_id = ?',
+      args: [toVec32Arg(vec), id, userId],
+    });
+  } catch (err) {
+    console.error('[api] product embedding failed', (err as Error)?.message);
+  }
+}
 
 export function mapVariant(r: Record<string, unknown>): ProductVariant {
   return {
@@ -109,6 +129,13 @@ export async function POST(request: Request) {
       })),
     ];
     await db.batch(stmts, 'write');
+
+    await updateProductEmbedding(id, userId, {
+      name: input.name,
+      category: input.category ?? null,
+      sizes: input.sizes ?? [],
+      colors: input.colors ?? [],
+    });
 
     const [prod, vars] = await Promise.all([
       db.execute({ sql: 'select * from products where id = ?', args: [id] }),

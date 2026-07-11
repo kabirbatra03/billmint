@@ -2,7 +2,7 @@
 import type { InStatement } from '@libsql/client';
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
-import { mapProduct, mapVariant } from '../products+api';
+import { mapProduct, mapVariant, updateProductEmbedding } from '../products+api';
 import type { DraftVariant, Product } from '@/types/db';
 
 // Only these columns may be patched from the client. `sizes`/`colors` are
@@ -59,12 +59,17 @@ export async function PATCH(request: Request, { id }: { id: string }) {
       db.execute({ sql: 'select * from product_variants where product_id = ?', args: [id] }),
     ]);
     if (prod.rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
-    return Response.json(
-      mapProduct(
-        prod.rows[0] as Record<string, unknown>,
-        (vars.rows as unknown as Record<string, unknown>[]).map(mapVariant),
-      ),
+    const product = mapProduct(
+      prod.rows[0] as Record<string, unknown>,
+      (vars.rows as unknown as Record<string, unknown>[]).map(mapVariant),
     );
+
+    // Re-embed when any field feeding the scan text changed.
+    if (['name', 'category', 'sizes', 'colors'].some((k) => k in patch)) {
+      await updateProductEmbedding(id, userId, product);
+    }
+
+    return Response.json(product);
   });
 }
 

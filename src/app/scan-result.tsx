@@ -43,16 +43,18 @@ export default function ScanResult() {
             <Image source={{ uri: photoUri }} style={{ width: 72, height: 88 }} contentFit="cover" />
             <View style={{ flex: 1, paddingVertical: 12, paddingRight: 12, gap: 4 }}>
               {pending ? (
-                <Text variant="bodyStrong">Looking at your photo…</Text>
-              ) : result?.detected.label ? (
+                <Text variant="bodyStrong">Matching your photo…</Text>
+              ) : (
                 <>
-                  <Text variant="bodyStrong">{result.detected.label}</Text>
-                  {result.detected.attributes.length > 0 ? (
-                    <Text variant="caption">{result.detected.attributes.slice(0, 4).join(' · ')}</Text>
+                  <Text variant="bodyStrong">Your scan</Text>
+                  {result ? (
+                    <Text variant="caption">
+                      {result.matches.length > 0
+                        ? `${result.matches.length} match${result.matches.length > 1 ? 'es' : ''} found`
+                        : 'No confident match'}
+                    </Text>
                   ) : null}
                 </>
-              ) : (
-                <Text variant="bodyStrong">Captured photo</Text>
               )}
             </View>
           </Card>
@@ -116,7 +118,7 @@ function confidenceStyle(confidence: number): { label: string; tint: string; bg:
 }
 
 function MatchCard({ match }: { match: ScanMatch }) {
-  const { product, confidence, reason } = match;
+  const { product, confidence } = match;
   const visual = productVisual(product.category);
   const conf = confidenceStyle(confidence);
   const { addItem } = useCart();
@@ -169,11 +171,6 @@ function MatchCard({ match }: { match: ScanMatch }) {
               {product.category ? <Pill label={product.category} /> : null}
               <Pill label={`${product.qty} ${product.unit}`} />
             </View>
-            {reason ? (
-              <Text variant="caption" style={{ marginTop: 4 }}>
-                {reason}
-              </Text>
-            ) : null}
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 20, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 }}>
