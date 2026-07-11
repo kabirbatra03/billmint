@@ -8,9 +8,11 @@
     "scheme": "billmintnew",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.billmint.app"
     },
     "android": {
+      "package": "com.billmint.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -39,7 +41,14 @@
         }
       ],
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.859712220044-sdrh6oh739srq0h2ihbc00jsp8tkiabv"
+        }
+      ],
+      "./plugins/with-modular-headers"
     ],
     "experiments": {
       "typedRoutes": true,

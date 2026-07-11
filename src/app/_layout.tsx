@@ -18,8 +18,10 @@ import { CartProvider } from '@/providers/cart-provider';
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
-  const { session, initializing } = useAuth();
+  const { session, user, initializing } = useAuth();
   const authed = !!session;
+  // Google sign-ups are authed but haven't set their shop details yet.
+  const needsProfile = authed && !user?.profile_completed;
 
   useEffect(() => {
     if (!initializing) SplashScreen.hideAsync();
@@ -37,7 +39,11 @@ function RootNavigator() {
         <Stack.Screen name="(onboarding)" />
       </Stack.Protected>
 
-      <Stack.Protected guard={authed}>
+      <Stack.Protected guard={needsProfile}>
+        <Stack.Screen name="complete-profile" />
+      </Stack.Protected>
+
+      <Stack.Protected guard={authed && !needsProfile}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="add-item" options={{ presentation: 'modal' }} />
         <Stack.Screen name="product-search" options={{ presentation: 'modal' }} />

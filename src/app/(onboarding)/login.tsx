@@ -5,8 +5,11 @@ import { router } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { GradientCard } from '@/components/ui/card';
+import { GoogleButton, OrDivider } from '@/components/ui/social-auth';
 import { colors, gradients, radius } from '@/theme/tokens';
 import { authClient } from '@/lib/auth-client';
+import { apiFetch } from '@/lib/api';
+import { signInWithGoogle } from '@/lib/social-google';
 
 function Field({
   label,
@@ -62,6 +65,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -76,13 +80,34 @@ export default function Login() {
     if (error) {
       const m = (error.message ?? '').toLowerCase();
       if (error.status === 401 || m.includes('invalid') || m.includes('password')) {
-        setError('Wrong email or password. New to BillMint? Tap “Create account” below.');
+        // The failure may just mean this email is a Google-only account with no
+        // password. Check, and point the vendor at the right button if so.
+        const hint = await apiFetch<{ socialOnly: boolean; google: boolean }>('/api/account-provider', {
+          method: 'POST',
+          body: JSON.stringify({ email: email.trim() }),
+        }).catch(() => null);
+        if (hint?.google) {
+          setError('You signed up with Google. Tap “Continue with Google” below to sign in.');
+        } else {
+          setError('Wrong email or password. New to BillMint? Tap “Create account” below.');
+        }
       } else {
         setError(error.message ?? 'Sign in failed. Please try again.');
       }
       return;
     }
     // The session store updates → the root layout's auth guard routes to the app.
+  }
+
+  async function onGoogle() {
+    if (googleLoading) return;
+    setGoogleLoading(true);
+    setError(null);
+    // Native account picker → ID token → Better Auth. On success the session
+    // store updates and the root guard routes in, same as email sign-in.
+    const res = await signInWithGoogle();
+    setGoogleLoading(false);
+    if (!res.ok && !res.cancelled) setError(res.error ?? 'Google sign-in failed. Please try again.');
   }
 
   return (
@@ -118,6 +143,9 @@ export default function Login() {
             )}
           </GradientCard>
         </Pressable>
+
+        <OrDivider />
+        <GoogleButton onPress={onGoogle} loading={googleLoading} disabled={loading} />
 
         <Text variant="body" style={{ textAlign: 'center', marginTop: 8 }}>
           New to BillMint?{' '}
