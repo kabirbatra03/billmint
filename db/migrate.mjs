@@ -19,6 +19,18 @@ const db = createClient({
 const sql = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 await db.executeMultiple(sql);
 
+// Additive column migrations: `create table if not exists` won't add columns to
+// tables that already exist, so ALTER them in — guarded, since SQLite errors if
+// the column is already there.
+async function addColumnIfMissing(table, column, ddl) {
+  const info = await db.execute(`pragma table_info(${table})`);
+  if (info.rows.some((r) => r.name === column)) return;
+  await db.execute(`alter table ${table} add column ${ddl}`);
+  console.log(`  + ${table}.${column}`);
+}
+await addColumnIfMissing('products', 'colors', "colors text not null default '[]'");
+await addColumnIfMissing('invoice_items', 'variant_id', 'variant_id text');
+
 const { rows } = await db.execute(
   "select name from sqlite_master where type='table' order by name",
 );

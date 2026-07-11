@@ -75,12 +75,13 @@ export async function POST(request: Request) {
     for (const it of items) {
       stmts.push({
         sql: `insert into invoice_items
-          (id, invoice_id, product_id, name, variant, qty, unit_price_paise, total_paise)
-          values (?,?,?,?,?,?,?,?)`,
+          (id, invoice_id, product_id, variant_id, name, variant, qty, unit_price_paise, total_paise)
+          values (?,?,?,?,?,?,?,?,?)`,
         args: [
           crypto.randomUUID(),
           invoiceId,
           it.product_id ?? null,
+          it.variant_id ?? null,
           it.name,
           it.variant ?? null,
           it.qty,
@@ -88,7 +89,14 @@ export async function POST(request: Request) {
           it.qty * it.unit_price_paise,
         ],
       });
-      // Draw down stock for known products (never below zero), scoped to owner.
+      // Draw down the exact size×colour variant that was sold, when known.
+      if (it.variant_id) {
+        stmts.push({
+          sql: 'update product_variants set qty = max(qty - ?, 0), updated_at = ? where id = ?',
+          args: [it.qty, now, it.variant_id],
+        });
+      }
+      // Keep the product-level total in sync (never below zero), scoped to owner.
       if (it.product_id) {
         stmts.push({
           sql: 'update products set qty = max(qty - ?, 0), updated_at = ? where id = ? and user_id = ?',

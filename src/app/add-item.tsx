@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -6,19 +6,37 @@ import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { Card, GradientCard } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
+import { Combobox } from '@/components/ui/combobox';
+import { ChipInput } from '@/components/ui/chip-input';
 import { colors, gradients, radius } from '@/theme/tokens';
-import { useAddProduct } from '@/hooks/use-products';
+import { useProducts, useAddProduct } from '@/hooks/use-products';
 import { rupeesToPaise } from '@/lib/format';
 
-const CATEGORIES = ['Kurtis', 'Sarees', 'Sets', 'Dupattas', 'Shirts', 'Other'];
-const UNITS = ['pcs', 'kg', 'm', 'box'];
+const SIZE_PRESETS = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
+const COLOR_PRESETS = ['Red', 'Blue', 'Black', 'White', 'Green', 'Pink'];
+const UNITS = ['pcs', 'kg', 'g', 'litre', 'ml', 'metre', 'dozen', 'box', 'packet', 'pair'];
 const GST = ['0%', '5%', '12%', '18%', '28%'];
-const TYPES = [
-  { title: 'Free Size / Single', sub: 'One size fits all, or no sizing' },
-  { title: 'Has Sizes', sub: 'S, M, L, XL, XXL…' },
-  { title: 'Has Colours', sub: 'Red, Blue, Green…' },
-  { title: 'Custom Variants', sub: 'Your own labels' },
-];
+
+type Combo = { size: string | null; color: string | null; key: string; label: string };
+
+/** Build the size×colour combinations to count stock for. */
+function buildCombos(hasSizes: boolean, sizes: string[], hasColors: boolean, colorList: string[]): Combo[] {
+  const sizeAxis: (string | null)[] = hasSizes ? sizes : [null];
+  const colorAxis: (string | null)[] = hasColors ? colorList : [null];
+  if (sizeAxis.length === 0 || colorAxis.length === 0) return [];
+  const out: Combo[] = [];
+  for (const s of sizeAxis) {
+    for (const c of colorAxis) {
+      out.push({
+        size: s,
+        color: c,
+        key: `${s ?? ''}|${c ?? ''}`,
+        label: [s, c].filter(Boolean).join(' · ') || 'Default',
+      });
+    }
+  }
+  return out;
+}
 
 function Label({ children, hint }: { children: string; hint?: string }) {
   return (
@@ -63,37 +81,76 @@ function Input({
   );
 }
 
+function Toggle({ icon, label, active, onPress }: { icon: string; label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderColor: active ? colors.teal : colors.border, backgroundColor: active ? colors.tintTeal : colors.card }}>
+      <Icon name={icon} size={18} color={active ? colors.teal : colors.textTertiary} />
+      <Text variant="bodyStrong" color={active ? colors.teal800 : colors.textPrimary} style={{ flex: 1 }}>
+        {label}
+      </Text>
+      <Icon name={active ? 'check-circle' : 'circle'} size={18} color={active ? colors.teal : colors.textTertiary} />
+    </Pressable>
+  );
+}
+
 export default function AddItem() {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<'ai' | 'form'>('form');
-  const [category, setCategory] = useState('Kurtis');
-  const [type, setType] = useState(0);
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('');
+  const [hasSizes, setHasSizes] = useState(false);
+  const [hasColors, setHasColors] = useState(false);
+  const [sizes, setSizes] = useState<string[]>([]);
+  const [colorList, setColorList] = useState<string[]>([]);
   const [unit, setUnit] = useState('pcs');
   const [gst, setGst] = useState('5%');
-
-  const [name, setName] = useState('');
   const [stock, setStock] = useState('');
+  const [variantQty, setVariantQty] = useState<Record<string, string>>({});
   const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const { data: products } = useProducts();
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of products ?? []) if (p.category) set.add(p.category);
+    return Array.from(set).sort();
+  }, [products]);
+
+  const hasVariants = hasSizes || hasColors;
+  const combos = useMemo(
+    () => buildCombos(hasSizes, sizes, hasColors, colorList),
+    [hasSizes, sizes, hasColors, colorList],
+  );
+  const variantTotal = combos.reduce((s, c) => s + (parseInt(variantQty[c.key] ?? '0', 10) || 0), 0);
+
   const addProduct = useAddProduct();
-  const canSave = name.trim().length > 0 && !addProduct.isPending;
+  const canSave =
+    name.trim().length > 0 &&
+    (!hasSizes || sizes.length > 0) &&
+    (!hasColors || colorList.length > 0) &&
+    !addProduct.isPending;
 
   async function save() {
     if (!canSave) return;
     setError(null);
+    const variants = hasVariants
+      ? combos.map((c) => ({ size: c.size, color: c.color, qty: parseInt(variantQty[c.key] ?? '0', 10) || 0 }))
+      : [{ size: null, color: null, qty: parseInt(stock, 10) || 0 }];
+    const qty = variants.reduce((s, v) => s + v.qty, 0);
     try {
       await addProduct.mutateAsync({
         name: name.trim(),
         code: null,
-        category,
-        sizes: [],
-        qty: parseInt(stock, 10) || 0,
-        unit,
+        category: category.trim() || null,
+        sizes: hasSizes ? sizes : [],
+        colors: hasColors ? colorList : [],
+        qty,
+        unit: hasVariants ? 'pcs' : unit,
         cost_paise: rupeesToPaise(cost),
         sell_paise: rupeesToPaise(sell),
         low_stock_threshold: 5,
+        variants,
       });
       router.back(); // list refetches via query invalidation
     } catch (e) {
@@ -180,49 +237,112 @@ export default function AddItem() {
             <Input placeholder="e.g. Floral Kurti Set" value={name} onChangeText={setName} />
           </View>
 
-          <View style={{ gap: 10 }}>
-            <Label>CATEGORY</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {CATEGORIES.map((c) => (
-                <Chip key={c} label={c} active={c === category} onPress={() => setCategory(c)} />
-              ))}
-            </View>
-          </View>
-
-          <View style={{ gap: 10 }}>
-            <Label>PRODUCT TYPE</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {TYPES.map((t, i) => {
-                const active = i === type;
-                return (
-                  <Pressable key={t.title} onPress={() => setType(i)} style={{ width: '47.5%', padding: 12, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderColor: active ? colors.teal : colors.border, backgroundColor: active ? colors.tintTeal : colors.card, gap: 2 }}>
-                    <Text variant="bodyStrong" color={active ? colors.teal800 : colors.textPrimary}>
-                      {t.title}
-                    </Text>
-                    <Text variant="caption" color={active ? colors.teal700 : colors.textTertiary}>
-                      {t.sub}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
           <View style={{ gap: 8 }}>
-            <Label>OPENING STOCK</Label>
-            <Input placeholder="0" value={stock} onChangeText={(t) => setStock(t.replace(/[^0-9]/g, ''))} keyboardType="numeric" />
+            <Label hint="type to search or create">CATEGORY</Label>
+            <Combobox value={category} onChangeText={setCategory} options={categoryOptions} placeholder="e.g. Kurtis" icon="tag" />
           </View>
 
           <View style={{ gap: 10 }}>
-            <Label>UNIT</Label>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {UNITS.map((u) => (
-                <View key={u} style={{ flex: 1 }}>
-                  <Chip label={u} active={u === unit} onPress={() => setUnit(u)} />
-                </View>
-              ))}
+            <Label>PRODUCT OPTIONS</Label>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Toggle
+                icon="maximize-2"
+                label="Has sizes"
+                active={hasSizes}
+                onPress={() => {
+                  const next = !hasSizes;
+                  setHasSizes(next);
+                  if (next || hasColors) setUnit('pcs');
+                }}
+              />
+              <Toggle
+                icon="droplet"
+                label="Has colours"
+                active={hasColors}
+                onPress={() => {
+                  const next = !hasColors;
+                  setHasColors(next);
+                  if (next || hasSizes) setUnit('pcs');
+                }}
+              />
             </View>
           </View>
+
+          {hasSizes ? (
+            <View style={{ gap: 8 }}>
+              <Label hint="tap presets or add your own">SIZES</Label>
+              <ChipInput values={sizes} onChange={setSizes} presets={SIZE_PRESETS} placeholder="Add a size" autoCapitalize="characters" />
+            </View>
+          ) : null}
+
+          {hasColors ? (
+            <View style={{ gap: 8 }}>
+              <Label hint="tap presets or add your own">COLOURS</Label>
+              <ChipInput values={colorList} onChange={setColorList} presets={COLOR_PRESETS} placeholder="Add a colour" autoCapitalize="words" />
+            </View>
+          ) : null}
+
+          {/* Stock — single field, or a per-combination matrix */}
+          {hasVariants ? (
+            <View style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Label>STOCK BY VARIANT</Label>
+                <Text variant="captionStrong" color={colors.teal}>
+                  Total {variantTotal}
+                </Text>
+              </View>
+              {combos.length === 0 ? (
+                <Text variant="caption" color={colors.textTertiary}>
+                  Add {[hasSizes && sizes.length === 0 ? 'sizes' : '', hasColors && colorList.length === 0 ? 'colours' : ''].filter(Boolean).join(' and ')} above to set stock.
+                </Text>
+              ) : (
+                <Card style={{ padding: 8, gap: 2 }}>
+                  {combos.map((c) => (
+                    <View key={c.key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 8, paddingVertical: 4 }}>
+                      <Text variant="body" style={{ flex: 1 }}>
+                        {c.label}
+                      </Text>
+                      <View style={{ width: 92 }}>
+                        <Input
+                          placeholder="0"
+                          value={variantQty[c.key] ?? ''}
+                          onChangeText={(t) => setVariantQty((prev) => ({ ...prev, [c.key]: t.replace(/[^0-9]/g, '') }))}
+                          keyboardType="numeric"
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </Card>
+              )}
+            </View>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <Label>OPENING STOCK</Label>
+              <Input placeholder="0" value={stock} onChangeText={(t) => setStock(t.replace(/[^0-9]/g, ''))} keyboardType="numeric" />
+            </View>
+          )}
+
+          {/* Unit — type-aware */}
+          {hasVariants ? (
+            <View style={{ gap: 8 }}>
+              <Label>UNIT</Label>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.tintSlate, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: 14, height: 46 }}>
+                <Icon name="box" size={16} color={colors.textTertiary} />
+                <Text variant="body" color={colors.textSecondary}>
+                  Counted in pieces (pcs)
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View style={{ gap: 10 }}>
+              <Label>UNIT</Label>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {UNITS.map((u) => (
+                  <Chip key={u} label={u} active={u === unit} onPress={() => setUnit(u)} />
+                ))}
+              </View>
+            </View>
+          )}
 
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <View style={{ flex: 1, gap: 8 }}>
@@ -245,14 +365,6 @@ export default function AddItem() {
               ))}
             </View>
           </View>
-
-          <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text variant="bodyStrong">More Details</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text variant="caption">HSN, reorder, barcode…</Text>
-              <Icon name="chevron-down" size={18} color={colors.textTertiary} />
-            </View>
-          </Card>
 
           {error ? (
             <Text variant="caption" color={colors.alertText}>

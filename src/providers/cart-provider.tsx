@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 export type CartItem = {
   key: string; // stable line id (product+variant)
   product_id: string | null;
+  variant_id: string | null; // the exact size×colour variant sold, for stock drawdown
   name: string;
   variant: string | null;
   qty: number;
@@ -26,15 +27,15 @@ type CartState = {
 
 const CartContext = createContext<CartState | undefined>(undefined);
 
-const lineKey = (productId: string | null, name: string, variant: string | null) =>
-  `${productId ?? name}|${variant ?? ''}`;
+const lineKey = (productId: string | null, name: string, variantId: string | null, variant: string | null) =>
+  `${productId ?? name}|${variantId ?? variant ?? ''}`;
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [customer, setCustomer] = useState<CartCustomer | null>(null);
 
   function addItem(input: Omit<CartItem, 'key' | 'qty'> & { qty?: number }) {
-    const key = lineKey(input.product_id, input.name, input.variant);
+    const key = lineKey(input.product_id, input.name, input.variant_id, input.variant);
     setItems((prev) => {
       const existing = prev.find((i) => i.key === key);
       if (existing) {
