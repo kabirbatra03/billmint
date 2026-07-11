@@ -4,7 +4,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
-import { mapProduct } from './products+api';
+import { mapProduct, groupVariants } from './products+api';
 import type { Product } from '@/types/db';
 
 // Vision extraction is a simple, latency-sensitive task; opus-4-8 is the default
@@ -39,12 +39,22 @@ export async function POST(request: Request) {
       return Response.json({ error: 'AI scanning is not configured (no ANTHROPIC_API_KEY).' }, { status: 503 });
     }
 
-    // Pull the vendor's catalog to match against.
-    const res = await db.execute({
-      sql: 'select * from products where user_id = ? order by created_at desc',
-      args: [userId],
-    });
-    const products = res.rows.map((r) => mapProduct(r as Record<string, unknown>));
+    // Pull the vendor's catalog (with variants) to match against — the returned
+    // products must be complete so the result screen can add them to the cart.
+    const [prods, vars] = await Promise.all([
+      db.execute({
+        sql: 'select * from products where user_id = ? order by created_at desc',
+        args: [userId],
+      }),
+      db.execute({
+        sql: 'select v.* from product_variants v join products p on p.id = v.product_id where p.user_id = ?',
+        args: [userId],
+      }),
+    ]);
+    const byProduct = groupVariants(vars.rows as unknown as Record<string, unknown>[]);
+    const products = prods.rows.map((r) =>
+      mapProduct(r as Record<string, unknown>, byProduct.get(r.id as string) ?? []),
+    );
     if (products.length === 0) {
       const empty: ScanResult = { detected: { label: '', category: '', attributes: [] }, matches: [] };
       return Response.json(empty);

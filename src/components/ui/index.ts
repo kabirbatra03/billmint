@@ -4,6 +4,8 @@ export { Card, GradientCard } from './card';
 export { IconTile } from './icon-tile';
 export { Badge, StatusBadge } from './badge';
 export { Chip } from './chip';
+export { Combobox } from './combobox';
+export { ChipInput } from './chip-input';
 export { Screen, TAB_BAR_HEIGHT } from './screen';
 export { Header } from './header';
 export { Button, CircleButton } from './button';

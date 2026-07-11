@@ -121,9 +121,22 @@ function MatchCard({ match }: { match: ScanMatch }) {
   const conf = confidenceStyle(confidence);
   const { addItem } = useCart();
   const [added, setAdded] = useState(false);
+  const hasVariants = product.sizes.length > 0 || product.colors.length > 0;
 
   function onAdd() {
-    addItem({ product_id: product.id, name: product.name, variant: null, unit_price_paise: product.sell_paise });
+    // Products with sizes/colours pick an exact variant; simple products add
+    // straight to the cart (single default variant), mirroring the stock list.
+    if (hasVariants) {
+      router.push({ pathname: '/variant-select', params: { id: product.id } });
+      return;
+    }
+    addItem({
+      product_id: product.id,
+      variant_id: product.variants[0]?.id ?? null,
+      name: product.name,
+      variant: null,
+      unit_price_paise: product.sell_paise,
+    });
     setAdded(true);
   }
 
@@ -176,9 +189,9 @@ function MatchCard({ match }: { match: ScanMatch }) {
               disabled={added}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: added ? colors.tintEmerald : colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}
             >
-              <Icon name={added ? 'check' : 'plus'} size={14} color={added ? colors.emerald700 : colors.teal} />
+              <Icon name={added ? 'check' : hasVariants ? 'sliders' : 'plus'} size={14} color={added ? colors.emerald700 : colors.teal} />
               <Text variant="captionStrong" color={added ? colors.emerald700 : colors.teal}>
-                {added ? 'Added' : 'Add'}
+                {added ? 'Added' : hasVariants ? 'Choose' : 'Add'}
               </Text>
             </Pressable>
           </View>

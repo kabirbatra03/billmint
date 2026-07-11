@@ -43,6 +43,7 @@ export default function BillReview() {
         discountPaise,
         items: items.map((i) => ({
           product_id: i.product_id,
+          variant_id: i.variant_id,
           name: i.name,
           variant: i.variant,
           qty: i.qty,

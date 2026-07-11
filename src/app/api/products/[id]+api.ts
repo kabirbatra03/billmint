@@ -1,47 +1,76 @@
 // /api/products/:id — update + delete (scoped to the owning vendor).
+import type { InStatement } from '@libsql/client';
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
-import { mapProduct } from '../products+api';
-import type { Product } from '@/types/db';
+import { mapProduct, mapVariant } from '../products+api';
+import type { DraftVariant, Product } from '@/types/db';
 
-// Only these columns may be patched from the client.
+// Only these columns may be patched from the client. `sizes`/`colors` are
+// JSON-encoded; `qty` is derived from variants when a variant set is sent.
 const PATCHABLE: (keyof Product)[] = [
-  'name', 'code', 'category', 'sizes', 'qty', 'unit',
+  'name', 'code', 'category', 'sizes', 'colors', 'qty', 'unit',
   'cost_paise', 'sell_paise', 'low_stock_threshold',
 ];
+const JSON_COLS = new Set<keyof Product>(['sizes', 'colors']);
 
 export async function PATCH(request: Request, { id }: { id: string }) {
   return withUser(request, async (userId) => {
-    const patch = (await request.json()) as Partial<Product>;
+    const patch = (await request.json()) as Partial<Product> & { variants?: DraftVariant[] };
+    const now = new Date().toISOString();
+    const replaceVariants = Array.isArray(patch.variants);
+
     const sets: string[] = [];
-    const args: unknown[] = [];
+    const args: (string | number | null)[] = [];
     for (const key of PATCHABLE) {
       if (key in patch) {
         sets.push(`${key} = ?`);
-        args.push(key === 'sizes' ? JSON.stringify(patch.sizes ?? []) : patch[key]);
+        args.push(JSON_COLS.has(key) ? JSON.stringify((patch as Record<string, unknown>)[key] ?? []) : (patch[key] as string | number | null));
       }
     }
-    if (sets.length === 0) {
+    // When variants are replaced, qty is the derived total (overrides any qty in the patch).
+    if (replaceVariants) {
+      const total = patch.variants!.reduce((s, v) => s + (v.qty || 0), 0);
+      const i = sets.findIndex((s) => s.startsWith('qty '));
+      if (i >= 0) args[i] = total;
+      else { sets.push('qty = ?'); args.push(total); }
+    }
+    if (sets.length === 0 && !replaceVariants) {
       return Response.json({ error: 'No updatable fields' }, { status: 400 });
     }
     sets.push('updated_at = ?');
-    args.push(new Date().toISOString());
-    args.push(id, userId);
-    await db.execute({
-      sql: `update products set ${sets.join(', ')} where id = ? and user_id = ?`,
-      args: args as (string | number | null)[],
-    });
-    const res = await db.execute({
-      sql: 'select * from products where id = ? and user_id = ?',
-      args: [id, userId],
-    });
-    if (res.rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
-    return Response.json(mapProduct(res.rows[0] as Record<string, unknown>));
+    args.push(now, id, userId);
+
+    const stmts: InStatement[] = [
+      { sql: `update products set ${sets.join(', ')} where id = ? and user_id = ?`, args },
+    ];
+    if (replaceVariants) {
+      stmts.push({ sql: 'delete from product_variants where product_id = ?', args: [id] });
+      for (const v of patch.variants!) {
+        stmts.push({
+          sql: 'insert into product_variants (id, product_id, size, color, qty, created_at, updated_at) values (?,?,?,?,?,?,?)',
+          args: [crypto.randomUUID(), id, v.size ?? null, v.color ?? null, v.qty ?? 0, now, now],
+        });
+      }
+    }
+    await db.batch(stmts, 'write');
+
+    const [prod, vars] = await Promise.all([
+      db.execute({ sql: 'select * from products where id = ? and user_id = ?', args: [id, userId] }),
+      db.execute({ sql: 'select * from product_variants where product_id = ?', args: [id] }),
+    ]);
+    if (prod.rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
+    return Response.json(
+      mapProduct(
+        prod.rows[0] as Record<string, unknown>,
+        (vars.rows as unknown as Record<string, unknown>[]).map(mapVariant),
+      ),
+    );
   });
 }
 
 export async function DELETE(request: Request, { id }: { id: string }) {
   return withUser(request, async (userId) => {
+    // product_variants cascade via FK; invoice_items keep their variant_id snapshot.
     await db.execute({
       sql: 'delete from products where id = ? and user_id = ?',
       args: [id, userId],

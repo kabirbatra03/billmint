@@ -11,7 +11,8 @@ create table if not exists products (
   code                text,
   category            text,
   sizes               text not null default '[]',   -- JSON array of size labels
-  qty                 integer not null default 0,
+  colors              text not null default '[]',   -- JSON array of colour labels
+  qty                 integer not null default 0,    -- maintained total = sum(product_variants.qty)
   unit                text not null default 'pcs',
   cost_paise          integer not null default 0,
   sell_paise          integer not null default 0,
@@ -22,6 +23,20 @@ create table if not exists products (
 create index if not exists products_user_idx on products (user_id);
 create unique index if not exists products_user_code_uidx
   on products (user_id, code) where code is not null;
+
+-- Per-variant stock: one row per size×colour combination. A "simple" product
+-- (no sizes/colours) has exactly one row with size=null, color=null. The
+-- product's total stock (products.qty) is the sum of its variants' qty.
+create table if not exists product_variants (
+  id         text primary key,
+  product_id text not null references products (id) on delete cascade,
+  size       text,   -- null when the product has no size dimension
+  color      text,   -- null when the product has no colour dimension
+  qty        integer not null default 0,
+  created_at text not null,
+  updated_at text not null
+);
+create index if not exists product_variants_product_idx on product_variants (product_id);
 
 create table if not exists customers (
   id         text primary key,
@@ -51,8 +66,9 @@ create table if not exists invoice_items (
   id               text primary key,
   invoice_id       text not null references invoices (id) on delete cascade,
   product_id       text,
+  variant_id       text,              -- which product_variants row was sold (for exact drawdown)
   name             text not null,
-  variant          text,
+  variant          text,              -- display label snapshot, e.g. "L · Red"
   qty              integer not null default 1,
   unit_price_paise integer not null default 0,
   total_paise      integer not null default 0
