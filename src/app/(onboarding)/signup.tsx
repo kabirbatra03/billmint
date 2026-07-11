@@ -5,8 +5,10 @@ import { router } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { GradientCard } from '@/components/ui/card';
+import { GoogleButton, OrDivider } from '@/components/ui/social-auth';
 import { colors, gradients, radius } from '@/theme/tokens';
 import { authClient } from '@/lib/auth-client';
+import { signInWithGoogle } from '@/lib/social-google';
 
 function TextField({
   label,
@@ -61,6 +63,7 @@ export default function Signup() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -98,6 +101,18 @@ export default function Signup() {
       return;
     }
     // Session store updates → the root layout's auth guard routes into the app.
+  }
+
+  async function onGoogle() {
+    if (googleLoading) return;
+    setGoogleLoading(true);
+    setError(null);
+    // Native account picker → ID token → Better Auth. Google can't supply
+    // shop_name/owner_name, so the server seeds placeholders from the profile
+    // (see mapProfileToUser in lib/auth.ts). On success the root guard routes in.
+    const res = await signInWithGoogle();
+    setGoogleLoading(false);
+    if (!res.ok && !res.cancelled) setError(res.error ?? 'Google sign-in failed. Please try again.');
   }
 
   return (
@@ -151,6 +166,9 @@ export default function Signup() {
               )}
             </GradientCard>
           </Pressable>
+
+          <OrDivider />
+          <GoogleButton onPress={onGoogle} loading={googleLoading} disabled={loading} />
 
           <Text variant="body" style={{ textAlign: 'center', marginTop: 8 }}>
             Already have an account?{' '}

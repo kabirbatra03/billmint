@@ -30,6 +30,33 @@ export const auth = betterAuth({
       shop_name: { type: 'string', required: true, input: true },
       owner_name: { type: 'string', required: true, input: true },
       phone: { type: 'string', required: false, input: true },
+      // Gates the app behind the profile-completion step. Defaults true, so
+      // email signups (which collect shop/owner up front) skip it; Google
+      // sign-ups are set false below and must finish the second step.
+      profile_completed: { type: 'boolean', required: false, input: true, defaultValue: true },
+    },
+  },
+
+  // Google OAuth. Google doesn't supply BillMint's vendor fields, and shop_name
+  // is NOT NULL, so seed owner_name from the profile and shop_name with a
+  // placeholder, then flag the account incomplete → the app routes it through
+  // the profile-completion step where the vendor sets their real shop name.
+  socialProviders: {
+    google: {
+      // Accept ID tokens minted by any of our platform clients (web redirect +
+      // native iOS/Android pickers). Better Auth validates the token's audience
+      // against this list; the first entry (web) drives the server redirect flow.
+      clientId: [
+        process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+        process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
+        process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+      ].filter((v): v is string => !!v),
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
+      mapProfileToUser: (profile) => ({
+        owner_name: profile.name || profile.email,
+        shop_name: profile.name ? `${profile.name}'s Shop` : 'My Shop',
+        profile_completed: false,
+      }),
     },
   },
 

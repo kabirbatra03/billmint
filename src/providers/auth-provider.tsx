@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useRef, type ReactNode } from 'react';
 import { authClient } from '@/lib/auth-client';
 
 type SessionData = typeof authClient.$Infer.Session;
@@ -19,10 +19,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // resolves instantly on relaunch for signed-in vendors.
   const { data, isPending } = authClient.useSession();
 
+  // Only the FIRST resolution should gate the app. useSession re-enters the
+  // pending state on every refetch (e.g. right after a social sign-in); if we
+  // reported that as `initializing`, the root navigator would blank and reset
+  // the onboarding push-stack back to /language mid-flow. Latch it once resolved.
+  const resolvedOnce = useRef(false);
+  if (!isPending) resolvedOnce.current = true;
+
   const value: AuthState = {
     session: data?.session ?? null,
     user: data?.user ?? null,
-    initializing: isPending,
+    initializing: isPending && !resolvedOnce.current,
     signOut: async () => {
       await authClient.signOut();
     },
