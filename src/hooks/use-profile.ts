@@ -1,5 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/providers/auth-provider';
 
 export type Profile = {
@@ -11,21 +9,24 @@ export type Profile = {
   updated_at: string;
 };
 
-/** The signed-in vendor's profile row, cached by React Query. */
+/**
+ * The signed-in vendor's profile. Backed by the Better Auth session user (the
+ * shop_name / owner_name / phone additionalFields), so there's no extra fetch.
+ * Shape mirrors React Query ({ data }) for drop-in use by the screens.
+ */
 export function useProfile() {
-  const { user } = useAuth();
+  const { user, initializing } = useAuth();
 
-  return useQuery({
-    queryKey: ['profile', user?.id],
-    enabled: !!user,
-    queryFn: async (): Promise<Profile> => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user!.id)
-        .single();
-      if (error) throw error;
-      return data as Profile;
-    },
-  });
+  const data: Profile | undefined = user
+    ? {
+        id: user.id,
+        shop_name: user.shop_name ?? '',
+        owner_name: user.owner_name ?? '',
+        phone: user.phone ?? null,
+        created_at: (user.createdAt as unknown as string) ?? '',
+        updated_at: (user.updatedAt as unknown as string) ?? '',
+      }
+    : undefined;
+
+  return { data, isLoading: initializing, isPending: initializing };
 }

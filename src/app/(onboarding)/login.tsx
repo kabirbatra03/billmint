@@ -6,7 +6,7 @@ import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { GradientCard } from '@/components/ui/card';
 import { colors, gradients, radius } from '@/theme/tokens';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 
 function Field({
   label,
@@ -71,20 +71,18 @@ export default function Login() {
     if (!valid || loading) return;
     setLoading(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const { error } = await authClient.signIn.email({ email: email.trim(), password });
     setLoading(false);
     if (error) {
-      const m = error.message.toLowerCase();
-      if (m.includes('not confirmed')) {
-        setError('Please confirm your email first — check your inbox (and spam), then sign in.');
-      } else if (m.includes('invalid login credentials')) {
+      const m = (error.message ?? '').toLowerCase();
+      if (error.status === 401 || m.includes('invalid') || m.includes('password')) {
         setError('Wrong email or password. New to BillMint? Tap “Create account” below.');
       } else {
-        setError(error.message);
+        setError(error.message ?? 'Sign in failed. Please try again.');
       }
       return;
     }
-    router.replace('/(tabs)');
+    // The session store updates → the root layout's auth guard routes to the app.
   }
 
   return (

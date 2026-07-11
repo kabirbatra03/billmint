@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/providers/auth-provider';
 import type { DraftInvoiceItem, Invoice, InvoiceStatus } from '@/types/db';
 
@@ -11,14 +11,7 @@ export function useInvoices() {
   return useQuery({
     queryKey: [KEY, user?.id],
     enabled: !!user,
-    queryFn: async (): Promise<Invoice[]> => {
-      const { data, error } = await supabase
-        .from('invoices')
-        .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return data as Invoice[];
-    },
+    queryFn: () => apiFetch<Invoice[]>('/api/invoices'),
   });
 }
 
@@ -31,29 +24,19 @@ export type CreateInvoiceInput = {
 };
 
 /**
- * Persists a bill atomically via the create_invoice RPC: the invoice header,
- * its line items, and the stock drawdown all commit together (or not at all).
- * Returns the new invoice id.
+ * Persists a bill atomically via POST /api/invoices: the invoice header, its
+ * line items, and the stock drawdown all commit in one libSQL write batch (or
+ * not at all). Returns the new invoice id.
  */
 export function useCreateInvoice() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateInvoiceInput): Promise<string> => {
-      const { data, error } = await supabase.rpc('create_invoice', {
-        p_customer_id: input.customerId ?? null,
-        p_customer_name: input.customerName ?? null,
-        p_status: input.status ?? 'draft',
-        p_discount_paise: input.discountPaise ?? 0,
-        p_items: input.items.map((it) => ({
-          product_id: it.product_id ?? null,
-          name: it.name,
-          variant: it.variant ?? null,
-          qty: it.qty,
-          unit_price_paise: it.unit_price_paise,
-        })),
+      const res = await apiFetch<{ id: string }>('/api/invoices', {
+        method: 'POST',
+        body: JSON.stringify(input),
       });
-      if (error) throw error;
-      return data as string;
+      return res.id;
     },
     onSuccess: () => {
       // Stock changed too, so refresh both lists.

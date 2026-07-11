@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabase';
+import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/providers/auth-provider';
 import type { Customer, NewCustomer } from '@/types/db';
 
@@ -11,30 +11,15 @@ export function useCustomers() {
   return useQuery({
     queryKey: [KEY, user?.id],
     enabled: !!user,
-    queryFn: async (): Promise<Customer[]> => {
-      const { data, error } = await supabase
-        .from('customers')
-        .select('*')
-        .order('name', { ascending: true });
-      if (error) throw error;
-      return data as Customer[];
-    },
+    queryFn: () => apiFetch<Customer[]>('/api/customers'),
   });
 }
 
 export function useAddCustomer() {
   const qc = useQueryClient();
-  const { user } = useAuth();
   return useMutation({
-    mutationFn: async (input: NewCustomer): Promise<Customer> => {
-      const { data, error } = await supabase
-        .from('customers')
-        .insert({ ...input, user_id: user!.id })
-        .select()
-        .single();
-      if (error) throw error;
-      return data as Customer;
-    },
+    mutationFn: (input: NewCustomer) =>
+      apiFetch<Customer>('/api/customers', { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
   });
 }

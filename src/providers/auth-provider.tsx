@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
+import { createContext, useContext, type ReactNode } from 'react';
+import { authClient } from '@/lib/auth-client';
+
+type SessionData = typeof authClient.$Infer.Session;
+export type AuthUser = SessionData['user'];
 
 type AuthState = {
-  session: Session | null;
-  user: User | null;
-  /** True until the initial session has been resolved from storage. */
+  session: SessionData['session'] | null;
+  user: AuthUser | null;
+  /** True until the initial session has been resolved from storage/network. */
   initializing: boolean;
   signOut: () => Promise<void>;
 };
@@ -13,30 +15,16 @@ type AuthState = {
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [initializing, setInitializing] = useState(true);
-
-  useEffect(() => {
-    // Resolve any persisted session on startup.
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setInitializing(false);
-    });
-
-    // Then keep in sync with sign-in / sign-out / token-refresh events.
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next);
-    });
-
-    return () => sub.subscription.unsubscribe();
-  }, []);
+  // Better Auth's Expo client caches the session in SecureStore, so this
+  // resolves instantly on relaunch for signed-in vendors.
+  const { data, isPending } = authClient.useSession();
 
   const value: AuthState = {
-    session,
-    user: session?.user ?? null,
-    initializing,
+    session: data?.session ?? null,
+    user: data?.user ?? null,
+    initializing: isPending,
     signOut: async () => {
-      await supabase.auth.signOut();
+      await authClient.signOut();
     },
   };
 

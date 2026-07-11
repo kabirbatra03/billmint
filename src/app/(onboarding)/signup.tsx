@@ -6,7 +6,7 @@ import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { GradientCard } from '@/components/ui/card';
 import { colors, gradients, radius } from '@/theme/tokens';
-import { supabase } from '@/lib/supabase';
+import { authClient } from '@/lib/auth-client';
 
 function TextField({
   label,
@@ -78,25 +78,26 @@ export default function Signup() {
     if (!valid || loading) return;
     setLoading(true);
     setError(null);
-    // shop_name / owner_name ride along as user_metadata; the handle_new_user
-    // DB trigger reads them to create the profile row.
-    const { data, error } = await supabase.auth.signUp({
+    // shop_name / owner_name are Better Auth additionalFields stored on the user
+    // row. autoSignIn is on, so a session is issued immediately (no email step).
+    const { error } = await authClient.signUp.email({
       email: email.trim(),
       password,
-      options: { data: { shop_name: shopName.trim(), owner_name: ownerName.trim() } },
+      name: ownerName.trim(),
+      shop_name: shopName.trim(),
+      owner_name: ownerName.trim(),
     });
     setLoading(false);
     if (error) {
-      setError(error.message);
+      const m = (error.message ?? '').toLowerCase();
+      if (m.includes('exist') || m.includes('already')) {
+        setError('An account with this email already exists — try signing in.');
+      } else {
+        setError(error.message ?? 'Could not create account. Please try again.');
+      }
       return;
     }
-    if (data.session) {
-      // "Confirm email" is off — we're signed in immediately.
-      router.replace('/(tabs)');
-    } else {
-      // "Confirm email" is on — user must confirm via the emailed link first.
-      setError('Account created. Check your email to confirm, then sign in.');
-    }
+    // Session store updates → the root layout's auth guard routes into the app.
   }
 
   return (
