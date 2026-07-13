@@ -149,7 +149,7 @@ function ProductCard({ product: p }: { product: Product }) {
   }
 
   return (
-    <Pressable onPress={() => router.push('/add-item')}>
+    <Pressable onPress={() => router.push({ pathname: '/add-item', params: { id: p.id } })}>
       <Card elevated style={{ gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 12 }}>
           {p.image_uri ? (

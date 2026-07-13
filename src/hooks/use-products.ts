@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/providers/auth-provider';
-import type { NewProduct, Product } from '@/types/db';
+import type { DraftVariant, NewProduct, Product } from '@/types/db';
 
 const KEY = 'products';
 
@@ -24,10 +24,14 @@ export function useAddProduct() {
   });
 }
 
+// The PATCH route accepts editable Product columns plus a full variant set to
+// replace (qty is re-derived) and an optional new base64 photo to re-embed.
+type ProductPatch = Omit<Partial<Product>, 'variants'> & { id: string; variants?: DraftVariant[]; image?: string };
+
 export function useUpdateProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...patch }: Partial<Product> & { id: string }) =>
+    mutationFn: ({ id, ...patch }: ProductPatch) =>
       apiFetch<Product>(`/api/products/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
   });

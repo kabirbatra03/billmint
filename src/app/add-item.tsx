@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { SaveFormat, ImageManipulator } from 'expo-image-manipulator';
@@ -12,7 +12,7 @@ import { Chip } from '@/components/ui/chip';
 import { Combobox } from '@/components/ui/combobox';
 import { ChipInput } from '@/components/ui/chip-input';
 import { colors, gradients, radius } from '@/theme/tokens';
-import { useProducts, useAddProduct } from '@/hooks/use-products';
+import { useProducts, useAddProduct, useUpdateProduct, useDeleteProduct } from '@/hooks/use-products';
 import { rupeesToPaise } from '@/lib/format';
 
 const SIZE_PRESETS = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
@@ -98,6 +98,8 @@ function Toggle({ icon, label, active, onPress }: { icon: string; label: string;
 
 export default function AddItem() {
   const insets = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const editing = !!id;
   const [mode, setMode] = useState<'ai' | 'form'>('form');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
@@ -111,7 +113,8 @@ export default function AddItem() {
   const [variantQty, setVariantQty] = useState<Record<string, string>>({});
   const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
-  const [photo, setPhoto] = useState<string | null>(null); // base64 JPEG (~512px)
+  const [photo, setPhoto] = useState<string | null>(null); // base64 JPEG (~512px), only set when a NEW photo is picked
+  const [existingImageUri, setExistingImageUri] = useState<string | null>(null); // current stored photo when editing
   const [error, setError] = useState<string | null>(null);
   const [triedSave, setTriedSave] = useState(false); // reveal field errors only after a Save attempt
 
@@ -136,6 +139,36 @@ export default function AddItem() {
   }
 
   const { data: products } = useProducts();
+  const product = editing ? products?.find((p) => p.id === id) : undefined;
+
+  // Prefill the form from the existing product exactly once (a later refetch
+  // must not clobber edits the user has started making).
+  const hydrated = useRef(false);
+  useEffect(() => {
+    if (!editing || hydrated.current || !product) return;
+    hydrated.current = true;
+    setMode('form'); // edit is form-only
+    setName(product.name);
+    setCategory(product.category ?? '');
+    setUnit(product.unit);
+    const withSizes = product.sizes.length > 0;
+    const withColors = product.colors.length > 0;
+    setHasSizes(withSizes);
+    setHasColors(withColors);
+    setSizes(product.sizes);
+    setColorList(product.colors);
+    if (withSizes || withColors) {
+      const qtys: Record<string, string> = {};
+      for (const v of product.variants) qtys[`${v.size ?? ''}|${v.color ?? ''}`] = String(v.qty);
+      setVariantQty(qtys);
+    } else {
+      setStock(String(product.variants[0]?.qty ?? product.qty));
+    }
+    setCost(String(product.cost_paise / 100));
+    setSell(String(product.sell_paise / 100));
+    setExistingImageUri(product.image_uri);
+  }, [editing, product]);
+
   const categoryOptions = useMemo(() => {
     const set = new Set<string>();
     for (const p of products ?? []) if (p.category) set.add(p.category);
@@ -159,6 +192,9 @@ export default function AddItem() {
   const sellBelowCost = sellValid && costValid && sellPaise < costPaise; // soft note only — clearance is allowed
 
   const addProduct = useAddProduct();
+  const updateProduct = useUpdateProduct();
+  const deleteProduct = useDeleteProduct();
+  const saving = addProduct.isPending || updateProduct.isPending;
   const canSave =
     name.trim().length > 0 &&
     (!hasSizes || sizes.length > 0) &&
@@ -166,7 +202,7 @@ export default function AddItem() {
     sellValid &&
     costValid &&
     stockValid &&
-    !addProduct.isPending;
+    !saving;
 
   async function save() {
     setTriedSave(true); // surface field-level errors on the offending inputs
@@ -176,25 +212,53 @@ export default function AddItem() {
       ? combos.map((c) => ({ size: c.size, color: c.color, qty: parseInt(variantQty[c.key] ?? '0', 10) || 0 }))
       : [{ size: null, color: null, qty: parseInt(stock, 10) || 0 }];
     const qty = variants.reduce((s, v) => s + v.qty, 0);
+    const payload = {
+      name: name.trim(),
+      code: editing ? product?.code ?? null : null,
+      category: category.trim() || null,
+      sizes: hasSizes ? sizes : [],
+      colors: hasColors ? colorList : [],
+      qty,
+      unit: hasVariants ? 'pcs' : unit,
+      cost_paise: rupeesToPaise(cost),
+      sell_paise: rupeesToPaise(sell),
+      low_stock_threshold: editing ? product?.low_stock_threshold ?? 5 : 5,
+      variants,
+      image: photo ?? undefined, // omitted on edit unless a new photo was picked → keeps existing image_uri
+    };
     try {
-      await addProduct.mutateAsync({
-        name: name.trim(),
-        code: null,
-        category: category.trim() || null,
-        sizes: hasSizes ? sizes : [],
-        colors: hasColors ? colorList : [],
-        qty,
-        unit: hasVariants ? 'pcs' : unit,
-        cost_paise: rupeesToPaise(cost),
-        sell_paise: rupeesToPaise(sell),
-        low_stock_threshold: 5,
-        variants,
-        image: photo ?? undefined,
-      });
+      if (editing && id) {
+        await updateProduct.mutateAsync({ id, ...payload });
+      } else {
+        await addProduct.mutateAsync(payload);
+      }
       router.back(); // list refetches via query invalidation
     } catch (e) {
       setError((e as Error).message ?? 'Could not save product');
     }
+  }
+
+  function confirmDelete() {
+    if (!editing || !id) return;
+    Alert.alert(
+      'Delete product?',
+      `"${product?.name ?? 'This product'}" will be removed from your inventory. Past bills keep their record.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteProduct.mutateAsync(id);
+              router.back();
+            } catch (e) {
+              setError((e as Error).message ?? 'Could not delete product');
+            }
+          },
+        },
+      ],
+    );
   }
 
   return (
@@ -205,12 +269,18 @@ export default function AddItem() {
           <Icon name="chevron-left" size={22} color={colors.textPrimary} />
         </Pressable>
         <Text variant="h1" style={{ flex: 1 }}>
-          Add Item
+          {editing ? 'Edit Item' : 'Add Item'}
         </Text>
-        <View style={{ flexDirection: 'row', backgroundColor: colors.tintSlate, borderRadius: radius.pill, padding: 3 }}>
-          <Seg label="AI" icon="zap" active={mode === 'ai'} onPress={() => setMode('ai')} />
-          <Seg label="Form" active={mode === 'form'} onPress={() => setMode('form')} />
-        </View>
+        {editing ? (
+          <Pressable onPress={confirmDelete} hitSlop={8} disabled={deleteProduct.isPending} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.alertBg, alignItems: 'center', justifyContent: 'center' }}>
+            {deleteProduct.isPending ? <ActivityIndicator size="small" color={colors.alertText} /> : <Icon name="trash-2" size={18} color={colors.alertText} />}
+          </Pressable>
+        ) : (
+          <View style={{ flexDirection: 'row', backgroundColor: colors.tintSlate, borderRadius: radius.pill, padding: 3 }}>
+            <Seg label="AI" icon="zap" active={mode === 'ai'} onPress={() => setMode('ai')} />
+            <Seg label="Form" active={mode === 'form'} onPress={() => setMode('form')} />
+          </View>
+        )}
       </View>
 
       {mode === 'ai' ? (
@@ -258,10 +328,12 @@ export default function AddItem() {
           <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
             <Pressable
               onPress={() => pickPhoto('library')}
-              style={{ width: 84, height: 84, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden', borderWidth: 1.5, borderStyle: photo ? 'solid' : 'dashed', borderColor: photo ? colors.border : colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.card }}
+              style={{ width: 84, height: 84, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden', borderWidth: 1.5, borderStyle: photo || existingImageUri ? 'solid' : 'dashed', borderColor: photo || existingImageUri ? colors.border : colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.card }}
             >
               {photo ? (
                 <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+              ) : existingImageUri ? (
+                <Image source={{ uri: existingImageUri }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
               ) : (
                 <>
                   <Icon name="camera" size={22} color={colors.textTertiary} />
@@ -466,11 +538,11 @@ export default function AddItem() {
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: insets.bottom + 12, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
           <Pressable onPress={save} disabled={!canSave} style={{ opacity: canSave ? 1 : 0.5 }}>
             <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-              {addProduct.isPending ? (
+              {saving ? (
                 <ActivityIndicator color={colors.white} />
               ) : (
                 <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 16 }}>
-                  Save Product
+                  {editing ? 'Save Changes' : 'Save Product'}
                 </Text>
               )}
             </GradientCard>
