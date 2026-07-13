@@ -82,9 +82,9 @@ export function TabBar({ state, navigation }: TabBarLikeProps) {
             <View>
               <Icon name={meta.icon} family={meta.family} size={22} color={focused ? colors.teal : colors.textTertiary} />
               {badge ? (
-                <View style={{ position: 'absolute', top: -6, right: -10, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, backgroundColor: colors.orange, borderWidth: 1.5, borderColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text variant="caption" color={colors.white} style={{ fontSize: 9, lineHeight: 11 }}>
-                    {count > 9 ? '9+' : count}
+                <View style={{ position: 'absolute', top: -9, right: -14, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.orange, borderWidth: 2, borderColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text variant="captionStrong" color={colors.white} style={{ fontSize: 11, lineHeight: 14 }}>
+                    {count > 99 ? '99+' : count}
                   </Text>
                 </View>
               ) : null}
