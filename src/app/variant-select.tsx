@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
@@ -78,7 +79,11 @@ export default function VariantSelect() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.card }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <IconTile icon={v.icon} bg={v.tintBg} tint={v.tint} size={52} iconSize={24} />
+        {product.image_uri ? (
+          <Image source={{ uri: product.image_uri }} style={{ width: 52, height: 52, borderRadius: radius.md }} contentFit="cover" />
+        ) : (
+          <IconTile icon={v.icon} bg={v.tintBg} tint={v.tint} size={52} iconSize={24} />
+        )}
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong">{product.name}</Text>
           <Text variant="captionStrong" color={colors.teal}>

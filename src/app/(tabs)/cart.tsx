@@ -55,9 +55,9 @@ export default function Cart() {
             <Card key={item.key} elevated style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 {item.image_uri ? (
-                  <Image source={{ uri: item.image_uri }} style={{ width: 40, height: 40, borderRadius: 20 }} contentFit="cover" />
+                  <Image source={{ uri: item.image_uri }} style={{ width: 44, height: 44, borderRadius: radius.md }} contentFit="cover" />
                 ) : (
-                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
                     <Text variant="amount" color={colors.teal}>
                       {item.name.charAt(0).toUpperCase()}
                     </Text>
