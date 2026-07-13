@@ -31,6 +31,9 @@ export default function BillReview() {
     if (items.length === 0 || createInvoice.isPending) return;
     setError(null);
     try {
+      // TODO(payments): let the vendor mark this Cash / Online / Credit here.
+      // Credit needs a due_date + a required customer phone, feeds a Home "dues"
+      // banner and one-tap WhatsApp/SMS reminders (see memory: payments+credit).
       const invoiceId = await createInvoice.mutateAsync({
         customerId: customer?.id ?? null,
         customerName,
