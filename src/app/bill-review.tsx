@@ -11,19 +11,13 @@ import { colors, gradients, radius } from '@/theme/tokens';
 import { useCart } from '@/providers/cart-provider';
 import { useCreateInvoice } from '@/hooks/use-invoices';
 import { formatPaise } from '@/lib/format';
-
-const CHANNELS = [
-  { id: 'whatsapp', label: 'WhatsApp', icon: 'message-circle', color: colors.emerald, bg: colors.tintGreen },
-  { id: 'email', label: 'Email', icon: 'mail', color: colors.teal, bg: colors.tintTeal },
-  { id: 'sms', label: 'SMS', icon: 'message-square', color: colors.orange, bg: colors.tintOrange },
-];
+import { shortInvoiceNo } from '@/lib/delivery';
 
 export default function BillReview() {
   const insets = useSafeAreaInsets();
-  const { items, customer, subtotalPaise, clear } = useCart();
+  const { items, customer, subtotalPaise, completeSale } = useCart();
   const createInvoice = useCreateInvoice();
 
-  const [channel, setChannel] = useState('whatsapp');
   const [discountPct, setDiscountPct] = useState('0');
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +30,7 @@ export default function BillReview() {
     if (items.length === 0 || createInvoice.isPending) return;
     setError(null);
     try {
-      await createInvoice.mutateAsync({
+      const invoiceId = await createInvoice.mutateAsync({
         customerId: customer?.id ?? null,
         customerName,
         status: 'paid',
@@ -50,7 +44,18 @@ export default function BillReview() {
           unit_price_paise: i.unit_price_paise,
         })),
       });
-      clear();
+      // Snapshot the sale so bill-success can render + deliver it after the cart clears.
+      completeSale({
+        invoiceId,
+        invoiceNo: shortInvoiceNo(invoiceId),
+        customerName,
+        customerPhone: customer?.phone ?? null,
+        items: items.map((i) => ({ name: i.name, variant: i.variant, qty: i.qty, unit_price_paise: i.unit_price_paise })),
+        subtotalPaise,
+        discountPaise,
+        totalPaise,
+        createdAt: new Date().toISOString(),
+      });
       router.replace('/bill-success');
     } catch (e) {
       setError((e as Error).message ?? 'Could not generate invoice');
@@ -119,26 +124,10 @@ export default function BillReview() {
           </View>
         </Card>
 
-        <View style={{ gap: 12 }}>
-          <Text variant="overline" style={{ letterSpacing: 0.6 }}>
-            Send Invoice Via
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            {CHANNELS.map((c) => {
-              const active = c.id === channel;
-              return (
-                <Pressable key={c.id} onPress={() => setChannel(c.id)} style={{ flex: 1, alignItems: 'center', gap: 8, paddingVertical: 18, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderColor: active ? c.color : colors.border, backgroundColor: active ? c.bg : colors.card }}>
-                  <Icon name={c.icon} size={22} color={c.color} />
-                  <Text variant="captionStrong" color={c.color}>
-                    {c.label}
-                  </Text>
-                  {active ? <Icon name="check" size={14} color={c.color} /> : null}
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text variant="caption" color={colors.textTertiary}>
-            Delivery connects in a later update — the invoice is saved now.
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+          <Icon name="send" size={15} color={colors.textTertiary} />
+          <Text variant="caption" color={colors.textTertiary} style={{ flex: 1 }}>
+            You&apos;ll send this on WhatsApp, SMS or as a PDF after generating.
           </Text>
         </View>
 
