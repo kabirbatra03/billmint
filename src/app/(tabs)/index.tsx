@@ -17,7 +17,7 @@ import { formatPaise, isLowStock } from '@/lib/format';
 
 const QUICK_ACTIONS = [
   { icon: 'maximize', tint: colors.teal, bg: colors.tintTeal, label: 'Scan', href: '/scan' },
-  { icon: 'file-text', tint: colors.emerald, bg: colors.tintGreen, label: 'Invoice', href: '/quick-bill' },
+  { icon: 'file-text', tint: colors.emerald, bg: colors.tintGreen, label: 'Invoices', href: '/invoices' },
   { icon: 'plus', tint: colors.orange, bg: colors.tintOrange, label: 'Add Item', href: '/add-item' },
   { icon: 'zap', tint: colors.amber, bg: colors.tintAmber, label: 'Quick Bill', href: '/quick-bill' },
 ] as const;
@@ -160,7 +160,7 @@ export default function Home() {
 
         {/* Recent invoices */}
         <View style={{ gap: 12 }}>
-          <SectionLabel title="Recent Invoices" action="See all" onAction={() => router.push('/cart')} />
+          <SectionLabel title="Recent Invoices" action="See all" onAction={() => router.push('/invoices')} />
           {recent.length === 0 ? (
             <Card style={{ alignItems: 'center', paddingVertical: 24, gap: 4 }}>
               <Text variant="bodyStrong">No invoices yet</Text>
@@ -171,21 +171,23 @@ export default function Home() {
               {recent.map((inv) => {
                 const name = inv.customer_name || 'Walk-in';
                 return (
-                  <Card key={inv.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text variant="amount" color={colors.teal}>
-                        {name.charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text variant="bodyStrong">{name}</Text>
-                      <Text variant="caption">{invoiceTime(inv.created_at)}</Text>
-                    </View>
-                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                      <Text variant="amount">{formatPaise(inv.total_paise)}</Text>
-                      {inv.status !== 'draft' ? <StatusBadge status={inv.status} /> : null}
-                    </View>
-                  </Card>
+                  <Pressable key={inv.id} onPress={() => router.push({ pathname: '/invoice/[id]', params: { id: inv.id } })}>
+                    <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
+                        <Text variant="amount" color={colors.teal}>
+                          {name.charAt(0).toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text variant="bodyStrong">{name}</Text>
+                        <Text variant="caption">{invoiceTime(inv.created_at)}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        <Text variant="amount">{formatPaise(inv.total_paise)}</Text>
+                        {inv.status !== 'draft' ? <StatusBadge status={inv.status} /> : null}
+                      </View>
+                    </Card>
+                  </Pressable>
                 );
               })}
             </View>

@@ -166,6 +166,7 @@ function MatchCard({ match }: { match: ScanMatch }) {
       name: product.name,
       variant: null,
       unit_price_paise: product.sell_paise,
+      image_uri: product.image_uri,
     });
     setAdded(true);
   }

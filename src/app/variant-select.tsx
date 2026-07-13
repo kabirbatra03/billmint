@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
@@ -50,7 +51,7 @@ export default function VariantSelect() {
     setQty(available > 0 ? 1 : 0);
   }
 
-  function addToCart() {
+  function add() {
     if (!selected || !canAdd) return;
     addItem({
       product_id: product!.id,
@@ -59,14 +60,30 @@ export default function VariantSelect() {
       variant: variantLabel(selected),
       unit_price_paise: product!.sell_paise,
       qty,
+      image_uri: product!.image_uri,
     });
+  }
+
+  function addToCart() {
+    if (!canAdd) return;
+    add();
     router.back();
+  }
+
+  function billNow() {
+    if (!canAdd) return;
+    add();
+    router.push('/customer-select');
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.card }}>
       <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 20, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <IconTile icon={v.icon} bg={v.tintBg} tint={v.tint} size={52} iconSize={24} />
+        {product.image_uri ? (
+          <Image source={{ uri: product.image_uri }} style={{ width: 52, height: 52, borderRadius: radius.md }} contentFit="cover" />
+        ) : (
+          <IconTile icon={v.icon} bg={v.tintBg} tint={v.tint} size={52} iconSize={24} />
+        )}
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong">{product.name}</Text>
           <Text variant="captionStrong" color={colors.teal}>
@@ -142,13 +159,23 @@ export default function VariantSelect() {
         ) : null}
       </ScrollView>
 
-      <View style={{ padding: 20, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderTopColor: colors.border }}>
-        <Pressable onPress={addToCart} disabled={!canAdd} style={{ opacity: canAdd ? 1 : 0.5 }}>
-          <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-            <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 16 }}>
-              {canAdd ? `Add to Cart · ${formatPaise(linePaise)}` : 'Out of stock'}
+      <View style={{ padding: 20, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', gap: 12 }}>
+        <Pressable onPress={addToCart} disabled={!canAdd} style={{ flex: 1, opacity: canAdd ? 1 : 0.5 }}>
+          <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
+            <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 15 }}>
+              {canAdd ? `Add · ${formatPaise(linePaise)}` : 'Out of stock'}
             </Text>
           </GradientCard>
+        </Pressable>
+        <Pressable
+          onPress={billNow}
+          disabled={!canAdd}
+          style={{ flex: 1, height: 52, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderColor: colors.teal, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, opacity: canAdd ? 1 : 0.5 }}
+        >
+          <Icon name="zap" size={16} color={colors.teal} />
+          <Text variant="bodyStrong" color={colors.teal} style={{ fontSize: 15 }}>
+            Bill now
+          </Text>
         </Pressable>
       </View>
     </View>

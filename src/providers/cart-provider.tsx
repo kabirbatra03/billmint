@@ -1,10 +1,12 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import type { Sale } from '@/lib/delivery';
 
 export type CartItem = {
   key: string; // stable line id (product+variant)
   product_id: string | null;
   variant_id: string | null; // the exact size×colour variant sold, for stock drawdown
   name: string;
+  image_uri?: string | null; // product thumbnail (data URI) for the cart/review rows
   variant: string | null;
   qty: number;
   unit_price_paise: number;
@@ -21,6 +23,8 @@ type CartState = {
   removeItem: (key: string) => void;
   setCustomer: (c: CartCustomer | null) => void;
   clear: () => void;
+  completeSale: (sale: Sale) => void; // record the finished sale, then empty the cart
+  lastSale: Sale | null; // the most recent generated invoice, for the success/delivery screen
   subtotalPaise: number;
   count: number;
 };
@@ -33,6 +37,7 @@ const lineKey = (productId: string | null, name: string, variantId: string | nul
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [customer, setCustomer] = useState<CartCustomer | null>(null);
+  const [lastSale, setLastSale] = useState<Sale | null>(null);
 
   function addItem(input: Omit<CartItem, 'key' | 'qty'> & { qty?: number }) {
     const key = lineKey(input.product_id, input.name, input.variant_id, input.variant);
@@ -57,6 +62,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCustomer(null);
   }
 
+  function completeSale(sale: Sale) {
+    setLastSale(sale);
+    setItems([]);
+    setCustomer(null);
+  }
+
   const subtotalPaise = useMemo(() => items.reduce((s, i) => s + i.qty * i.unit_price_paise, 0), [items]);
   const count = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
 
@@ -69,6 +80,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     removeItem,
     setCustomer,
     clear,
+    completeSale,
+    lastSale,
     subtotalPaise,
     count,
   };

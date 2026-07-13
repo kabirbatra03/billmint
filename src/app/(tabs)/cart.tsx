@@ -1,5 +1,6 @@
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Screen, TAB_BAR_HEIGHT } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
@@ -53,11 +54,15 @@ export default function Cart() {
           items.map((item) => (
             <Card key={item.key} elevated style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text variant="amount" color={colors.teal}>
-                    {item.name.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
+                {item.image_uri ? (
+                  <Image source={{ uri: item.image_uri }} style={{ width: 44, height: 44, borderRadius: radius.md }} contentFit="cover" />
+                ) : (
+                  <View style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text variant="amount" color={colors.teal}>
+                      {item.name.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                )}
                 <View style={{ flex: 1 }}>
                   <Text variant="bodyStrong">{item.name}</Text>
                   <Text variant="caption">

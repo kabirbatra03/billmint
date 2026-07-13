@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/providers/auth-provider';
-import type { DraftInvoiceItem, Invoice, InvoiceStatus } from '@/types/db';
+import type { DraftInvoiceItem, Invoice, InvoiceItem, InvoiceStatus } from '@/types/db';
 
 const KEY = 'invoices';
 
@@ -12,6 +12,18 @@ export function useInvoices() {
     queryKey: [KEY, user?.id],
     enabled: !!user,
     queryFn: () => apiFetch<Invoice[]>('/api/invoices'),
+  });
+}
+
+/** A single invoice with its line items and (if a saved customer) their phone. */
+export type InvoiceDetail = Invoice & { customer_phone: string | null; items: InvoiceItem[] };
+
+export function useInvoice(id?: string) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: [KEY, user?.id, id],
+    enabled: !!user && !!id,
+    queryFn: () => apiFetch<InvoiceDetail>(`/api/invoices/${id}`),
   });
 }
 

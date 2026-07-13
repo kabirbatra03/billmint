@@ -120,6 +120,7 @@ function ProductRow({ product: p }: { product: Product }) {
       name: p.name,
       variant: null,
       unit_price_paise: p.sell_paise,
+      image_uri: p.image_uri,
     });
     setAdded(true);
     setTimeout(() => setAdded(false), 1200);
