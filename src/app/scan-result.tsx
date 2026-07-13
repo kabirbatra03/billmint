@@ -19,7 +19,9 @@ export default function ScanResult() {
   const insets = useSafeAreaInsets();
   const { photoUri, result, pending, error } = useScan();
 
-  const title = pending ? 'Identifying…' : error ? 'Scan Failed' : 'Scan Results';
+  // Never say "failed" — a miss here is normal (transient hiccup or simply no
+  // confident match). Keep the header calm and reassuring in every state.
+  const title = pending ? 'Identifying…' : 'Scan Results';
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.pageBg }}>
@@ -51,7 +53,7 @@ export default function ScanResult() {
                     <Text variant="caption">
                       {result.matches.length > 0
                         ? `${result.matches.length} match${result.matches.length > 1 ? 'es' : ''} found`
-                        : 'No confident match'}
+                        : 'No match found'}
                     </Text>
                   ) : null}
                 </>
@@ -68,15 +70,23 @@ export default function ScanResult() {
             </Text>
           </View>
         ) : error ? (
-          <Card style={{ gap: 6 }}>
-            <Text variant="bodyStrong">Couldn't scan that</Text>
-            <Text variant="caption">{error.message}</Text>
-            <Pressable onPress={() => router.back()} style={{ alignSelf: 'flex-start', marginTop: 8, backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
-              <Text variant="captionStrong" color={colors.teal}>
-                Try again
-              </Text>
-            </Pressable>
-          </Card>
+          // A true error (network / embedding hiccup). Almost always transient —
+          // frame it as "try again in a moment", never as a crash.
+          <>
+            <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <IconTile icon="rotate-ccw" bg={colors.tintSlate} tint={colors.textSecondary} size={40} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="bodyStrong">Couldn't check just now</Text>
+                <Text variant="caption">{error.message || 'Something interrupted the scan. Try again in a moment.'}</Text>
+              </View>
+              <Pressable onPress={() => router.back()} style={{ backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
+                <Text variant="captionStrong" color={colors.teal}>
+                  Retry
+                </Text>
+              </Pressable>
+            </Card>
+            <SearchInventoryRow />
+          </>
         ) : result && result.matches.length > 0 ? (
           <>
             <Text variant="caption" style={{ marginTop: 4 }}>
@@ -85,36 +95,54 @@ export default function ScanResult() {
             {result.matches.map((m) => (
               <MatchCard key={m.product.id} match={m} />
             ))}
+            <Text variant="caption" style={{ textAlign: 'center', marginTop: 4 }}>
+              Tap Add on a match to put it in the cart
+            </Text>
+            {/* Right item not in the list? Let them search regardless. */}
+            <SearchInventoryRow />
           </>
         ) : (
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <IconTile icon="search" bg={colors.tintSlate} tint={colors.textSecondary} size={40} />
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong">No confident match</Text>
-              <Text variant="caption">Try rescanning with better lighting, or search by name</Text>
-            </View>
-            <Pressable onPress={() => router.replace('/product-search')} style={{ backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}>
-              <Text variant="captionStrong" color={colors.teal}>
-                Search
-              </Text>
-            </Pressable>
-          </Card>
+          // No confident match — reassuring, not a dead end.
+          <>
+            <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <IconTile icon="search" bg={colors.tintSlate} tint={colors.textSecondary} size={40} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="bodyStrong">No match in your inventory</Text>
+                <Text variant="caption">Try rescanning with better lighting, or search for it by name below.</Text>
+              </View>
+            </Card>
+            <SearchInventoryRow />
+          </>
         )}
-
-        {result && result.matches.length > 0 ? (
-          <Text variant="caption" style={{ textAlign: 'center', marginTop: 8 }}>
-            Tap Add on a match to put it in the cart
-          </Text>
-        ) : null}
       </Screen>
     </View>
   );
 }
 
+// Always-visible fallback: search the inventory when the scan misses or the
+// right item isn't in the ranked list. Shown in the error, empty, and
+// matches-present states so the user is never stuck.
+function SearchInventoryRow() {
+  return (
+    <Pressable onPress={() => router.push('/product-search')}>
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconTile icon="search" bg={colors.tintTeal} tint={colors.teal} size={40} />
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong">Can't find it? Search your inventory</Text>
+          <Text variant="caption">Look it up by name, code or category</Text>
+        </View>
+        <Icon name="chevron-right" size={18} color={colors.textTertiary} />
+      </Card>
+    </Pressable>
+  );
+}
+
+// Provisional buckets, aligned with the server-side confidence floor (~40).
+// Thresholds pending field tuning.
 function confidenceStyle(confidence: number): { label: string; tint: string; bg: string } {
-  if (confidence >= 75) return { label: 'High match', tint: colors.emerald700, bg: colors.tintEmerald };
-  if (confidence >= 50) return { label: 'Likely', tint: colors.orange, bg: colors.tintOrange };
-  return { label: 'Low match', tint: colors.textSecondary, bg: colors.tintSlate };
+  if (confidence >= 70) return { label: 'Strong match', tint: colors.emerald700, bg: colors.tintEmerald };
+  if (confidence >= 55) return { label: 'Likely', tint: colors.orange, bg: colors.tintOrange };
+  return { label: 'Possible match', tint: colors.textSecondary, bg: colors.tintSlate };
 }
 
 function MatchCard({ match }: { match: ScanMatch }) {

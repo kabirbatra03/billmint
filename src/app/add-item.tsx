@@ -113,6 +113,7 @@ export default function AddItem() {
   const [sell, setSell] = useState('');
   const [photo, setPhoto] = useState<string | null>(null); // base64 JPEG (~512px)
   const [error, setError] = useState<string | null>(null);
+  const [triedSave, setTriedSave] = useState(false); // reveal field errors only after a Save attempt
 
   async function pickPhoto(source: 'camera' | 'library') {
     setError(null);
@@ -148,14 +149,27 @@ export default function AddItem() {
   );
   const variantTotal = combos.reduce((s, c) => s + (parseInt(variantQty[c.key] ?? '0', 10) || 0), 0);
 
+  // Required-field validation. Prices must parse to > 0; opening stock must be >= 1
+  // (a fresh 0-stock item would immediately trip the low-stock banner).
+  const sellPaise = rupeesToPaise(sell);
+  const costPaise = rupeesToPaise(cost);
+  const sellValid = sellPaise > 0;
+  const costValid = costPaise > 0;
+  const stockValid = hasVariants ? variantTotal >= 1 : stock.trim().length > 0 && (parseInt(stock, 10) || 0) >= 1;
+  const sellBelowCost = sellValid && costValid && sellPaise < costPaise; // soft note only — clearance is allowed
+
   const addProduct = useAddProduct();
   const canSave =
     name.trim().length > 0 &&
     (!hasSizes || sizes.length > 0) &&
     (!hasColors || colorList.length > 0) &&
+    sellValid &&
+    costValid &&
+    stockValid &&
     !addProduct.isPending;
 
   async function save() {
+    setTriedSave(true); // surface field-level errors on the offending inputs
     if (!canSave) return;
     setError(null);
     const variants = hasVariants
@@ -364,11 +378,21 @@ export default function AddItem() {
                   ))}
                 </Card>
               )}
+              {triedSave && !stockValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter opening stock — the total across variants must be at least 1.
+                </Text>
+              ) : null}
             </View>
           ) : (
             <View style={{ gap: 8 }}>
               <Label>OPENING STOCK</Label>
               <Input placeholder="0" value={stock} onChangeText={(t) => setStock(t.replace(/[^0-9]/g, ''))} keyboardType="numeric" />
+              {triedSave && !stockValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter opening stock (at least 1).
+                </Text>
+              ) : null}
             </View>
           )}
 
@@ -394,14 +418,28 @@ export default function AddItem() {
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
             <View style={{ flex: 1, gap: 8 }}>
               <Label hint="What you paid">COST PRICE (₹)</Label>
               <Input placeholder="0" value={cost} onChangeText={(t) => setCost(t.replace(/[^0-9.]/g, ''))} keyboardType="numeric" />
+              {triedSave && !costValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter a cost price above ₹0.
+                </Text>
+              ) : null}
             </View>
             <View style={{ flex: 1, gap: 8 }}>
               <Label hint="What you charge">SELLING PRICE (₹)</Label>
               <Input placeholder="0" value={sell} onChangeText={(t) => setSell(t.replace(/[^0-9.]/g, ''))} keyboardType="numeric" />
+              {triedSave && !sellValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter a selling price above ₹0.
+                </Text>
+              ) : sellBelowCost ? (
+                <Text variant="caption" color={colors.textTertiary}>
+                  Below cost — selling at a loss.
+                </Text>
+              ) : null}
             </View>
           </View>
 

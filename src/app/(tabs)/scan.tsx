@@ -4,13 +4,37 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import { SaveFormat, ImageManipulator } from 'expo-image-manipulator';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { colors, radius } from '@/theme/tokens';
 import { TAB_BAR_HEIGHT } from '@/components/ui/screen';
-import { useScan } from '@/providers/scan-provider';
+import { useScan, type FocusBox } from '@/providers/scan-provider';
 
 const DARK = '#0b1120';
+
+/** Crop a captured photo to the largest CENTERED SQUARE — the region inside the
+ *  square viewfinder box the user framed against, and the same framing as the
+ *  square product reference photos, so the scan and catalog vectors stay
+ *  comparable. Embedding this tighter crop keeps background/faces out of the
+ *  match. Returns the cropped JPEG base64 plus the box normalized (0..1) to the
+ *  original photo, so the result screen can show exactly what we focused on. */
+async function focusCrop(
+  uri: string,
+  width: number,
+  height: number,
+): Promise<{ base64: string; box: FocusBox }> {
+  const side = Math.min(width, height);
+  const originX = Math.round((width - side) / 2);
+  const originY = Math.round((height - side) / 2);
+  const rendered = await ImageManipulator.manipulate(uri)
+    .crop({ originX, originY, width: side, height: side })
+    .resize({ width: 512 })
+    .renderAsync();
+  const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.6, base64: true });
+  const box: FocusBox = { x: originX / width, y: originY / height, width: side / width, height: side / height };
+  return { base64: out.base64 ?? '', box };
+}
 
 export default function Scan() {
   const insets = useSafeAreaInsets();
@@ -29,9 +53,23 @@ export default function Scan() {
       const photo = await cameraRef.current?.takePictureAsync({ quality: 0.5, base64: true });
       if (!photo?.base64) return;
       reset();
+      // Crop to the framed square so the background/model doesn't skew the match;
+      // fall back to the full photo if the crop ever fails.
+      let image = photo.base64;
+      let focusBox: FocusBox | undefined;
+      const photoAspect = photo.width && photo.height ? photo.width / photo.height : undefined;
+      try {
+        const cropped = await focusCrop(photo.uri, photo.width, photo.height);
+        if (cropped.base64) {
+          image = cropped.base64;
+          focusBox = cropped.box;
+        }
+      } catch {
+        // keep the full-photo fallback
+      }
       // Kick off the scan and let the result screen show progress; swallow the
       // rejection here so it surfaces via the shared scan state, not as unhandled.
-      void runScan({ image: photo.base64, uri: photo.uri, media_type: 'image/jpeg' }).catch(() => {});
+      void runScan({ image, uri: photo.uri, media_type: 'image/jpeg', focusBox, photoAspect }).catch(() => {});
       router.push('/scan-result');
     } finally {
       setCapturing(false);
@@ -45,7 +83,24 @@ export default function Scan() {
     const asset = res.assets?.[0];
     if (res.canceled || !asset?.base64) return;
     reset();
-    void runScan({ image: asset.base64, uri: asset.uri, media_type: asset.mimeType ?? 'image/jpeg' }).catch(() => {});
+    // Same framed-square crop as the camera path (keeps scan/catalog framing consistent).
+    let image = asset.base64;
+    let mediaType = asset.mimeType ?? 'image/jpeg';
+    let focusBox: FocusBox | undefined;
+    const photoAspect = asset.width && asset.height ? asset.width / asset.height : undefined;
+    if (asset.width && asset.height) {
+      try {
+        const cropped = await focusCrop(asset.uri, asset.width, asset.height);
+        if (cropped.base64) {
+          image = cropped.base64;
+          mediaType = 'image/jpeg'; // the crop is re-encoded as JPEG
+          focusBox = cropped.box;
+        }
+      } catch {
+        // keep the original asset as the fallback
+      }
+    }
+    void runScan({ image, uri: asset.uri, media_type: mediaType, focusBox, photoAspect }).catch(() => {});
     router.push('/scan-result');
   }
 
@@ -87,7 +142,7 @@ export default function Scan() {
 
       {/* Viewfinder */}
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
-        <View style={{ width: '100%', aspectRatio: 0.86, borderRadius: radius.xl, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: '100%', aspectRatio: 1, borderRadius: radius.xl, borderCurve: 'continuous', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
           {permission.granted ? (
             <>
               <CameraView
@@ -116,7 +171,7 @@ export default function Scan() {
         </View>
         <Text variant="body" color={colors.white} style={{ textAlign: 'center', marginTop: 20, opacity: 0.8, paddingHorizontal: 16 }}>
           {mode === 'photo'
-            ? 'Point your camera at any product to identify it instantly'
+            ? 'Fit the item inside the box — we focus on what you frame and ignore the rest'
             : 'Hold a barcode inside the frame to look it up'}
         </Text>
       </View>
