@@ -25,6 +25,7 @@ export type Product = {
   created_at: string;
   updated_at: string;
   variants: ProductVariant[];
+  image_uri: string | null;  // small product photo (data URI) for scan + display
 };
 
 export type Customer = {
@@ -70,9 +71,15 @@ export type DraftVariant = {
   qty: number;
 };
 
-/** Insert payloads: server fills id/user_id/timestamps. */
-export type NewProduct = Omit<Product, 'id' | 'user_id' | 'created_at' | 'updated_at' | 'variants'> & {
+/** Insert payloads: server fills id/user_id/timestamps. `image` is a base64 JPEG
+ *  of the product photo — the server embeds it (photo↔photo scan) and stores it
+ *  as image_uri. */
+export type NewProduct = Omit<
+  Product,
+  'id' | 'user_id' | 'created_at' | 'updated_at' | 'variants' | 'image_uri'
+> & {
   variants: DraftVariant[];
+  image?: string;
 };
 export type NewCustomer = Omit<Customer, 'id' | 'user_id' | 'created_at' | 'updated_at'>;
 

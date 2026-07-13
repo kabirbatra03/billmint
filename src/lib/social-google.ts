@@ -2,18 +2,43 @@
 // ID token on-device, and hands it to Better Auth (which verifies the token's
 // audience against the client IDs configured in lib/auth.ts). On web there is no
 // native SDK, so we fall back to Better Auth's server-side browser redirect flow.
+//
+// The @react-native-google-signin/google-signin package is a NATIVE module that
+// is NOT present in Expo Go — importing it at module load calls
+// TurboModuleRegistry.getEnforcing('RNGoogleSignin') and crashes the whole app.
+// So we load it lazily and degrade gracefully (email/password still works, and
+// native Google sign-in works in a dev build).
 
 import { Platform } from 'react-native';
-import {
-  GoogleSignin,
-  isErrorWithCode,
-  statusCodes,
-} from '@react-native-google-signin/google-signin';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { authClient } from '@/lib/auth-client';
 
-let configured = false;
+// In Expo Go the native module is absent. We must NOT even require() it there —
+// Metro's dev error overlay surfaces a factory throw even if we catch it — so
+// gate on the runtime up front and only require it in a dev/standalone build.
+const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
-function ensureConfigured() {
+type GoogleModule = typeof import('@react-native-google-signin/google-signin');
+let googleMod: GoogleModule | null | undefined;
+
+function loadGoogle(): GoogleModule | null {
+  if (googleMod !== undefined) return googleMod;
+  if (IS_EXPO_GO) {
+    googleMod = null;
+    return null;
+  }
+  try {
+    // require (not a static import) so the native module is only touched at call
+    // time, and only in a build that actually has it.
+    googleMod = require('@react-native-google-signin/google-signin') as GoogleModule;
+  } catch {
+    googleMod = null;
+  }
+  return googleMod;
+}
+
+let configured = false;
+function ensureConfigured(GoogleSignin: GoogleModule['GoogleSignin']) {
   if (configured) return;
   GoogleSignin.configure({
     // Web client ID is the token audience Better Auth verifies against; the iOS
@@ -24,7 +49,13 @@ function ensureConfigured() {
   configured = true;
 }
 
-export type GoogleResult = { ok: boolean; cancelled?: boolean; error?: string };
+export type GoogleResult = { ok: boolean; cancelled?: boolean; error?: string; unavailable?: boolean };
+
+/** Whether native Google sign-in can run here (false in Expo Go, where the
+ *  native module is absent). Use it to hide/disable the Google button. */
+export function isGoogleSignInAvailable(): boolean {
+  return Platform.OS === 'web' || loadGoogle() !== null;
+}
 
 export async function signInWithGoogle(): Promise<GoogleResult> {
   // Web: no native module — use the server-side redirect flow instead.
@@ -33,8 +64,18 @@ export async function signInWithGoogle(): Promise<GoogleResult> {
     return { ok: !error, error: error?.message };
   }
 
+  const g = loadGoogle();
+  if (!g) {
+    return {
+      ok: false,
+      unavailable: true,
+      error: 'Google sign-in needs a dev build — not available in Expo Go. Use email/password here.',
+    };
+  }
+  const { GoogleSignin, isErrorWithCode, statusCodes } = g;
+
   try {
-    ensureConfigured();
+    ensureConfigured(GoogleSignin);
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
 
     const response = await GoogleSignin.signIn();

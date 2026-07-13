@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { SaveFormat, ImageManipulator } from 'expo-image-manipulator';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { Card, GradientCard } from '@/components/ui/card';
@@ -108,7 +111,29 @@ export default function AddItem() {
   const [variantQty, setVariantQty] = useState<Record<string, string>>({});
   const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
+  const [photo, setPhoto] = useState<string | null>(null); // base64 JPEG (~512px)
   const [error, setError] = useState<string | null>(null);
+  const [triedSave, setTriedSave] = useState(false); // reveal field errors only after a Save attempt
+
+  async function pickPhoto(source: 'camera' | 'library') {
+    setError(null);
+    if (source === 'camera') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
+        setError('Camera permission is needed to take a product photo.');
+        return;
+      }
+    }
+    const res = await (source === 'camera'
+      ? ImagePicker.launchCameraAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 })
+      : ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 }));
+    const asset = res.assets?.[0];
+    if (res.canceled || !asset?.uri) return;
+    // Shrink to a small square thumbnail we embed + store (keeps the row light).
+    const rendered = await ImageManipulator.manipulate(asset.uri).resize({ width: 512 }).renderAsync();
+    const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.6, base64: true });
+    if (out.base64) setPhoto(out.base64);
+  }
 
   const { data: products } = useProducts();
   const categoryOptions = useMemo(() => {
@@ -124,14 +149,27 @@ export default function AddItem() {
   );
   const variantTotal = combos.reduce((s, c) => s + (parseInt(variantQty[c.key] ?? '0', 10) || 0), 0);
 
+  // Required-field validation. Prices must parse to > 0; opening stock must be >= 1
+  // (a fresh 0-stock item would immediately trip the low-stock banner).
+  const sellPaise = rupeesToPaise(sell);
+  const costPaise = rupeesToPaise(cost);
+  const sellValid = sellPaise > 0;
+  const costValid = costPaise > 0;
+  const stockValid = hasVariants ? variantTotal >= 1 : stock.trim().length > 0 && (parseInt(stock, 10) || 0) >= 1;
+  const sellBelowCost = sellValid && costValid && sellPaise < costPaise; // soft note only — clearance is allowed
+
   const addProduct = useAddProduct();
   const canSave =
     name.trim().length > 0 &&
     (!hasSizes || sizes.length > 0) &&
     (!hasColors || colorList.length > 0) &&
+    sellValid &&
+    costValid &&
+    stockValid &&
     !addProduct.isPending;
 
   async function save() {
+    setTriedSave(true); // surface field-level errors on the offending inputs
     if (!canSave) return;
     setError(null);
     const variants = hasVariants
@@ -151,6 +189,7 @@ export default function AddItem() {
         sell_paise: rupeesToPaise(sell),
         low_stock_threshold: 5,
         variants,
+        image: photo ?? undefined,
       });
       router.back(); // list refetches via query invalidation
     } catch (e) {
@@ -217,18 +256,43 @@ export default function AddItem() {
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: insets.bottom + 100 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-            <View style={{ width: 84, height: 84, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.card }}>
-              <Icon name="camera" size={22} color={colors.textTertiary} />
-              <Text variant="caption" color={colors.textTertiary}>
-                Photo
-              </Text>
-            </View>
+            <Pressable
+              onPress={() => pickPhoto('library')}
+              style={{ width: 84, height: 84, borderRadius: radius.md, borderCurve: 'continuous', overflow: 'hidden', borderWidth: 1.5, borderStyle: photo ? 'solid' : 'dashed', borderColor: photo ? colors.border : colors.borderStrong, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: colors.card }}
+            >
+              {photo ? (
+                <Image source={{ uri: `data:image/jpeg;base64,${photo}` }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+              ) : (
+                <>
+                  <Icon name="camera" size={22} color={colors.textTertiary} />
+                  <Text variant="caption" color={colors.textTertiary}>
+                    Photo
+                  </Text>
+                </>
+              )}
+            </Pressable>
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="bodyStrong">Product photo</Text>
-              <Text variant="caption">Makes it easy to identify</Text>
-              <Text variant="captionStrong" color={colors.teal} style={{ marginTop: 4 }}>
-                Upload image
-              </Text>
+              <Text variant="caption">Used to recognise it when you scan</Text>
+              <View style={{ flexDirection: 'row', gap: 16, marginTop: 6 }}>
+                <Pressable onPress={() => pickPhoto('camera')}>
+                  <Text variant="captionStrong" color={colors.teal}>
+                    Take photo
+                  </Text>
+                </Pressable>
+                <Pressable onPress={() => pickPhoto('library')}>
+                  <Text variant="captionStrong" color={colors.teal}>
+                    Choose
+                  </Text>
+                </Pressable>
+                {photo ? (
+                  <Pressable onPress={() => setPhoto(null)}>
+                    <Text variant="captionStrong" color={colors.textTertiary}>
+                      Remove
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             </View>
           </View>
 
@@ -314,11 +378,21 @@ export default function AddItem() {
                   ))}
                 </Card>
               )}
+              {triedSave && !stockValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter opening stock — the total across variants must be at least 1.
+                </Text>
+              ) : null}
             </View>
           ) : (
             <View style={{ gap: 8 }}>
               <Label>OPENING STOCK</Label>
               <Input placeholder="0" value={stock} onChangeText={(t) => setStock(t.replace(/[^0-9]/g, ''))} keyboardType="numeric" />
+              {triedSave && !stockValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter opening stock (at least 1).
+                </Text>
+              ) : null}
             </View>
           )}
 
@@ -344,14 +418,28 @@ export default function AddItem() {
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
             <View style={{ flex: 1, gap: 8 }}>
               <Label hint="What you paid">COST PRICE (₹)</Label>
               <Input placeholder="0" value={cost} onChangeText={(t) => setCost(t.replace(/[^0-9.]/g, ''))} keyboardType="numeric" />
+              {triedSave && !costValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter a cost price above ₹0.
+                </Text>
+              ) : null}
             </View>
             <View style={{ flex: 1, gap: 8 }}>
               <Label hint="What you charge">SELLING PRICE (₹)</Label>
               <Input placeholder="0" value={sell} onChangeText={(t) => setSell(t.replace(/[^0-9.]/g, ''))} keyboardType="numeric" />
+              {triedSave && !sellValid ? (
+                <Text variant="caption" color={colors.alertText}>
+                  Enter a selling price above ₹0.
+                </Text>
+              ) : sellBelowCost ? (
+                <Text variant="caption" color={colors.textTertiary}>
+                  Below cost — selling at a loss.
+                </Text>
+              ) : null}
             </View>
           </View>
 

@@ -2,7 +2,7 @@
 import type { InStatement } from '@libsql/client';
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
-import { mapProduct, mapVariant } from '../products+api';
+import { mapProduct, mapVariant, updateProductEmbedding } from '../products+api';
 import type { DraftVariant, Product } from '@/types/db';
 
 // Only these columns may be patched from the client. `sizes`/`colors` are
@@ -15,7 +15,7 @@ const JSON_COLS = new Set<keyof Product>(['sizes', 'colors']);
 
 export async function PATCH(request: Request, { id }: { id: string }) {
   return withUser(request, async (userId) => {
-    const patch = (await request.json()) as Partial<Product> & { variants?: DraftVariant[] };
+    const patch = (await request.json()) as Partial<Product> & { variants?: DraftVariant[]; image?: string };
     const now = new Date().toISOString();
     const replaceVariants = Array.isArray(patch.variants);
 
@@ -59,12 +59,20 @@ export async function PATCH(request: Request, { id }: { id: string }) {
       db.execute({ sql: 'select * from product_variants where product_id = ?', args: [id] }),
     ]);
     if (prod.rows.length === 0) return Response.json({ error: 'Not found' }, { status: 404 });
-    return Response.json(
-      mapProduct(
-        prod.rows[0] as Record<string, unknown>,
-        (vars.rows as unknown as Record<string, unknown>[]).map(mapVariant),
-      ),
+    const product = mapProduct(
+      prod.rows[0] as Record<string, unknown>,
+      (vars.rows as unknown as Record<string, unknown>[]).map(mapVariant),
     );
+
+    // A new photo re-embeds photo↔photo; otherwise re-embed the text only when a
+    // text field changed AND the product has no photo (a photo takes precedence).
+    if (patch.image) {
+      await updateProductEmbedding(id, userId, product, patch.image);
+    } else if (!product.image_uri && ['name', 'category', 'sizes', 'colors'].some((k) => k in patch)) {
+      await updateProductEmbedding(id, userId, product);
+    }
+
+    return Response.json(product);
   });
 }
 
