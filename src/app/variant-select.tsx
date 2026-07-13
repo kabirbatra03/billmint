@@ -50,7 +50,7 @@ export default function VariantSelect() {
     setQty(available > 0 ? 1 : 0);
   }
 
-  function addToCart() {
+  function add() {
     if (!selected || !canAdd) return;
     addItem({
       product_id: product!.id,
@@ -59,8 +59,20 @@ export default function VariantSelect() {
       variant: variantLabel(selected),
       unit_price_paise: product!.sell_paise,
       qty,
+      image_uri: product!.image_uri,
     });
+  }
+
+  function addToCart() {
+    if (!canAdd) return;
+    add();
     router.back();
+  }
+
+  function billNow() {
+    if (!canAdd) return;
+    add();
+    router.push('/customer-select');
   }
 
   return (
@@ -142,13 +154,23 @@ export default function VariantSelect() {
         ) : null}
       </ScrollView>
 
-      <View style={{ padding: 20, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderTopColor: colors.border }}>
-        <Pressable onPress={addToCart} disabled={!canAdd} style={{ opacity: canAdd ? 1 : 0.5 }}>
-          <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
-            <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 16 }}>
-              {canAdd ? `Add to Cart · ${formatPaise(linePaise)}` : 'Out of stock'}
+      <View style={{ padding: 20, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderTopColor: colors.border, flexDirection: 'row', gap: 12 }}>
+        <Pressable onPress={addToCart} disabled={!canAdd} style={{ flex: 1, opacity: canAdd ? 1 : 0.5 }}>
+          <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}>
+            <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 15 }}>
+              {canAdd ? `Add · ${formatPaise(linePaise)}` : 'Out of stock'}
             </Text>
           </GradientCard>
+        </Pressable>
+        <Pressable
+          onPress={billNow}
+          disabled={!canAdd}
+          style={{ flex: 1, height: 52, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderColor: colors.teal, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6, opacity: canAdd ? 1 : 0.5 }}
+        >
+          <Icon name="zap" size={16} color={colors.teal} />
+          <Text variant="bodyStrong" color={colors.teal} style={{ fontSize: 15 }}>
+            Bill now
+          </Text>
         </Pressable>
       </View>
     </View>

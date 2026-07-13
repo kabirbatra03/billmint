@@ -130,22 +130,32 @@ function ProductCard({ product: p }: { product: Product }) {
   const [added, setAdded] = useState(false);
   const hasVariants = p.sizes.length > 0 || p.colors.length > 0;
 
-  function addToBill() {
-    // Products with sizes/colours go through the picker to choose a variant;
-    // simple products add straight to the cart (single default variant).
-    if (hasVariants) {
-      router.push({ pathname: '/variant-select', params: { id: p.id } });
-      return;
-    }
+  function addSimple() {
     addItem({
       product_id: p.id,
       variant_id: p.variants[0]?.id ?? null,
       name: p.name,
       variant: null,
       unit_price_paise: p.sell_paise,
+      image_uri: p.image_uri,
     });
+  }
+
+  function addToCart() {
+    // Products with sizes/colours go through the picker to choose a variant;
+    // simple products add straight to the cart (single default variant).
+    if (hasVariants) {
+      router.push({ pathname: '/variant-select', params: { id: p.id } });
+      return;
+    }
+    addSimple();
     setAdded(true);
     setTimeout(() => setAdded(false), 1200);
+  }
+
+  function billNow() {
+    addSimple();
+    router.push('/customer-select');
   }
 
   return (
@@ -209,15 +219,38 @@ function ProductCard({ product: p }: { product: Product }) {
           ) : null}
         </View>
 
-        <Pressable
-          onPress={addToBill}
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: added ? colors.tintGreen : colors.tintTeal }}
-        >
-          <Icon name={added ? 'check' : hasVariants ? 'sliders' : 'plus'} size={16} color={added ? colors.emerald700 : colors.teal} />
-          <Text variant="captionStrong" color={added ? colors.emerald700 : colors.teal}>
-            {added ? 'Added to bill' : hasVariants ? 'Choose variant' : 'Add to bill'}
-          </Text>
-        </Pressable>
+        {hasVariants ? (
+          <Pressable
+            onPress={addToCart}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.tintTeal }}
+          >
+            <Icon name="sliders" size={16} color={colors.teal} />
+            <Text variant="captionStrong" color={colors.teal}>
+              Add to cart
+            </Text>
+          </Pressable>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              onPress={addToCart}
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: added ? colors.tintGreen : colors.tintTeal }}
+            >
+              <Icon name={added ? 'check' : 'plus'} size={16} color={added ? colors.emerald700 : colors.teal} />
+              <Text variant="captionStrong" color={added ? colors.emerald700 : colors.teal}>
+                {added ? 'Added' : 'Add to cart'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={billNow}
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.teal }}
+            >
+              <Icon name="zap" size={16} color={colors.white} />
+              <Text variant="captionStrong" color={colors.white}>
+                Bill now
+              </Text>
+            </Pressable>
+          </View>
+        )}
 
         {low ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>

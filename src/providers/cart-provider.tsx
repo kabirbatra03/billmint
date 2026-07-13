@@ -6,6 +6,7 @@ export type CartItem = {
   product_id: string | null;
   variant_id: string | null; // the exact size×colour variant sold, for stock drawdown
   name: string;
+  image_uri?: string | null; // product thumbnail (data URI) for the cart/review rows
   variant: string | null;
   qty: number;
   unit_price_paise: number;

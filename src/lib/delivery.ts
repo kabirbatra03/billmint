@@ -68,6 +68,9 @@ export function buildInvoiceText(sale: Sale, shopName: string): string {
   return lines.join('\n');
 }
 
+// TODO(pdf): richer invoice format — shop logo/address/GSTIN header, per-item
+// HSN + tax columns, a sequential invoice number, terms/UPI-QR footer, and
+// multi-page handling for long bills. Current layout is a clean MVP.
 /** Branded HTML for the PDF. Self-contained inline styles (no external assets). */
 export function buildInvoiceHtml(sale: Sale, shopName: string): string {
   const rows = sale.items

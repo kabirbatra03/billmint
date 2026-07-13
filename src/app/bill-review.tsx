@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
@@ -87,7 +88,11 @@ export default function BillReview() {
 
           {items.map((item) => (
             <View key={item.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 14 }}>
-              <IconTile icon="shopping-bag" bg={colors.tintOrange} tint={colors.orange} size={36} iconSize={18} />
+              {item.image_uri ? (
+                <Image source={{ uri: item.image_uri }} style={{ width: 36, height: 36, borderRadius: radius.sm }} contentFit="cover" />
+              ) : (
+                <IconTile icon="shopping-bag" bg={colors.tintOrange} tint={colors.orange} size={36} iconSize={18} />
+              )}
               <View style={{ flex: 1 }}>
                 <Text variant="bodyStrong">
                   {item.name}
