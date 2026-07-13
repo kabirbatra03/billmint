@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, shadow } from '@/theme/tokens';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
+import { useCart } from '@/providers/cart-provider';
 
 const ICONS: Record<string, { icon: string; label: string; family?: 'feather' | 'mci' }> = {
   index: { icon: 'home', label: 'Home' },
@@ -22,6 +23,7 @@ type TabBarLikeProps = {
 
 export function TabBar({ state, navigation }: TabBarLikeProps) {
   const insets = useSafeAreaInsets();
+  const { count } = useCart();
   return (
     <View
       style={{
@@ -73,9 +75,20 @@ export function TabBar({ state, navigation }: TabBarLikeProps) {
           );
         }
 
+        const badge = route.name === 'cart' && count > 0;
+
         return (
           <Pressable key={route.key} onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: 3, paddingTop: 4 }}>
-            <Icon name={meta.icon} family={meta.family} size={22} color={focused ? colors.teal : colors.textTertiary} />
+            <View>
+              <Icon name={meta.icon} family={meta.family} size={22} color={focused ? colors.teal : colors.textTertiary} />
+              {badge ? (
+                <View style={{ position: 'absolute', top: -6, right: -10, minWidth: 16, height: 16, borderRadius: 8, paddingHorizontal: 4, backgroundColor: colors.orange, borderWidth: 1.5, borderColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text variant="caption" color={colors.white} style={{ fontSize: 9, lineHeight: 11 }}>
+                    {count > 9 ? '9+' : count}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
             <Text variant="caption" color={focused ? colors.teal : colors.textTertiary} style={{ fontSize: 11 }}>
               {meta.label}
             </Text>
