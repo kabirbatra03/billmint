@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
 import type { DraftInvoiceItem, Invoice, InvoiceStatus } from '@/types/db';
 
-function mapInvoice(r: Record<string, unknown>): Invoice {
+export function mapInvoice(r: Record<string, unknown>): Invoice {
   return {
     id: r.id as string,
     user_id: r.user_id as string,
