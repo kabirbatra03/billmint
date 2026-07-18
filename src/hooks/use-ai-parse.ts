@@ -7,13 +7,16 @@ import type { ParsedInventoryItem } from '@/lib/ai-parse';
 // server module is never bundled into the app).
 export type { ParsedInventoryItem } from '@/lib/ai-parse';
 
+// A typed description or a spoken one (base64 clip + its MIME type).
+export type ParseInput = { text: string } | { audio: string; mimeType: string };
+
 /** Parse a spoken/typed product description into structured inventory fields. */
 export function useParseInventoryItem() {
   return useMutation({
-    mutationFn: (text: string): Promise<ParsedInventoryItem> =>
+    mutationFn: (input: ParseInput): Promise<ParsedInventoryItem> =>
       apiFetch<ParsedInventoryItem>('/api/ai-parse', {
         method: 'POST',
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(input),
       }),
   });
 }
