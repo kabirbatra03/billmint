@@ -134,7 +134,7 @@ export default function Home() {
         ) : null}
 
         {/* AI assistant */}
-        <Pressable onPress={() => router.push('/add-item')}>
+        <Pressable onPress={() => router.push({ pathname: '/add-item', params: { mode: 'ai' } })}>
           <GradientCard colors={gradients.ai} angle={gradients.aiAngle} style={{ padding: 16, borderWidth: 1, borderColor: colors.tintTeal }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <IconTile icon="zap" bg={colors.tintTeal} tint={colors.teal} size={28} rounded={radius.lg} iconSize={14} />

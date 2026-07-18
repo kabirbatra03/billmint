@@ -18,10 +18,12 @@ export type ParsedInventoryItem = {
   sell_rupees: number;
 };
 
-// gemini-2.5-flash-lite is closed to new API keys ("no longer available to new
-// users") — Google routes new keys to the 3.x line. gemini-3.1-flash-lite is the
-// current GA Flash-Lite tier (cheapest, strong on Indian languages).
-const MODEL = process.env.AI_MODEL ?? 'gemini-3.1-flash-lite';
+// gemini-3.5-flash (the current GA full-Flash tier) — chosen over the cheaper
+// flash-lite for production because it reads Indian number words (hazaar/lakh) and
+// transcribes spoken Hinglish audio far more reliably; per-parse cost is still a
+// fraction of a paisa. (Note: there is no plain gemini-3.1-flash on the API — the
+// 3.1 line ships only flash-lite; 3.5-flash is the full Flash successor.)
+const MODEL = process.env.AI_MODEL ?? 'gemini-3.5-flash';
 const ENDPOINT = (model: string) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
@@ -44,6 +46,14 @@ Extract these fields:
 - colors: colours mentioned. Empty array if none.
 - cost_rupees: purchase/cost price PER SINGLE UNIT in Indian rupees, as a plain number. Strip "₹", "rs", "rupees". 0 if not mentioned.
 - sell_rupees: selling price PER SINGLE UNIT in Indian rupees, as a plain number. 0 if not mentioned.
+
+Numbers — apply this to EVERY numeric field (quantity, cost price, selling price alike), whether the number is spoken as words or digits:
+- Digit words: "ek"=1, "do"=2, "teen"=3, "chaar"=4, "paanch"=5, "chhe"=6, "saat"=7, "aath"=8, "nau"=9, "das"=10, "gyaarah"=11, "baarah"=12, "bees"=20, "pachaas"=50.
+- Scale words: "sau"=100, "hazaar"/"hazar"/"hajaar"=1000, "lakh"=100000, "crore"=10000000. Apply the multiplier before the scale: "do hazaar"=2000, "teen hazaar"=3000, "paanch sau"=500, "das hazaar"=10000, "sava lakh"=125000.
+- Fractions: "dhai"=2.5 ("dhai sau"=250), "dedh"=1.5 ("dedh hazaar"=1500), "sava"=1.25, "paune"=0.75.
+- Counting words: "darjan"=12 (a dozen), "jodi"/"pair"=2.
+- A bare scale word means its full value: "hazaar"=1000 (never 100), "lakh"=100000. Never shrink a scale word down to a smaller magnitude.
+- Return every number as a plain integer/decimal in full (2000, not "2 hazaar" or 2).
 
 Rules: prices are per one unit, never the total. If only a total and quantity are given, divide to get the per-unit price. Never invent values — use "", 0, or [] when a field is absent.`;
 
@@ -74,14 +84,23 @@ function strArray(v: unknown): string[] {
   return v.map((x) => String(x).trim()).filter(Boolean);
 }
 
-/**
- * Parse a free-text product description into structured inventory fields.
- * `categories` (the vendor's existing category names) nudges Gemini to reuse an
- * exact match instead of coining a near-duplicate. Throws on any Gemini failure.
- */
-export async function parseInventoryText(
-  text: string,
-  categories: string[] = [],
+// Gemini's inline-data cap is 20MB for the whole request; voice clips are capped
+// client-side (~30s mono) so they land near ~1MB, but guard here too in case a
+// caller sends something oversized. Measured on the base64 string length.
+export const MAX_AUDIO_BASE64_LEN = 15_000_000; // ~11MB decoded
+
+// Audio formats Gemini accepts for understanding. iOS records WAV, Android AAC.
+const AUDIO_MIME_TYPES = ['audio/wav', 'audio/mp3', 'audio/aac', 'audio/ogg', 'audio/flac', 'audio/aiff'];
+
+export function isSupportedAudioMime(mime: string): boolean {
+  return AUDIO_MIME_TYPES.includes(mime);
+}
+
+// Send the user parts (text or an inline audio clip) to Gemini with our schema
+// and coerce the reply into ParsedInventoryItem. Shared by the text + audio paths.
+async function requestGemini(
+  userParts: unknown[],
+  categories: string[],
 ): Promise<ParsedInventoryItem> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY not set');
@@ -96,7 +115,7 @@ export async function parseInventoryText(
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text }] }],
+      contents: [{ role: 'user', parts: userParts }],
       generationConfig: {
         responseMimeType: 'application/json',
         responseSchema: RESPONSE_SCHEMA,
@@ -134,4 +153,35 @@ export async function parseInventoryText(
     cost_rupees: num(parsed.cost_rupees),
     sell_rupees: num(parsed.sell_rupees),
   };
+}
+
+/**
+ * Parse a free-text product description into structured inventory fields.
+ * `categories` (the vendor's existing category names) nudges Gemini to reuse an
+ * exact match instead of coining a near-duplicate. Throws on any Gemini failure.
+ */
+export async function parseInventoryText(
+  text: string,
+  categories: string[] = [],
+): Promise<ParsedInventoryItem> {
+  return requestGemini([{ text }], categories);
+}
+
+/**
+ * Parse a spoken product description (a base64 audio clip) into the same fields.
+ * Gemini transcribes and extracts in one call, so multilingual/Hinglish speech
+ * reuses the exact same understanding as the typed path. Throws on any failure.
+ */
+export async function parseInventoryAudio(
+  base64: string,
+  mimeType: string,
+  categories: string[] = [],
+): Promise<ParsedInventoryItem> {
+  return requestGemini(
+    [
+      { text: 'The shopkeeper describes the product in this audio clip. Transcribe it and extract the fields.' },
+      { inlineData: { mimeType, data: base64 } },
+    ],
+    categories,
+  );
 }

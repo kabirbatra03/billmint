@@ -61,7 +61,16 @@
         }
       ],
       "./plugins/with-modular-headers",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "BillMint uses the microphone so you can describe a product by voice and have the details filled in for you."
+        }
+      ],
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

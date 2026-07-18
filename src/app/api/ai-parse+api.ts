@@ -5,18 +5,37 @@
 // src/app/api/scan+api.ts.
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
-import { parseInventoryText, hasGeminiKey } from '@/lib/ai-parse';
+import {
+  parseInventoryText,
+  parseInventoryAudio,
+  hasGeminiKey,
+  isSupportedAudioMime,
+  MAX_AUDIO_BASE64_LEN,
+} from '@/lib/ai-parse';
 import type { ParsedInventoryItem } from '@/lib/ai-parse';
 
 export type { ParsedInventoryItem } from '@/lib/ai-parse';
 
-type ParseBody = { text?: string };
+// Either a typed description (`text`) or a spoken one (`audio` = base64 clip +
+// its `mimeType`). Audio is transcribed + parsed by Gemini in one call.
+type ParseBody = { text?: string; audio?: string; mimeType?: string };
 
 export async function POST(request: Request) {
   return withUser(request, async (userId) => {
-    const { text } = (await request.json()) as ParseBody;
-    if (!text || !text.trim()) {
+    const { text, audio, mimeType } = (await request.json()) as ParseBody;
+
+    const hasText = !!text && !!text.trim();
+    const hasAudio = !!audio && !!audio.trim();
+    if (!hasText && !hasAudio) {
       return Response.json({ error: 'Missing description' }, { status: 400 });
+    }
+    if (hasAudio) {
+      if (!mimeType || !isSupportedAudioMime(mimeType)) {
+        return Response.json({ error: 'Unsupported audio format' }, { status: 400 });
+      }
+      if (audio!.length > MAX_AUDIO_BASE64_LEN) {
+        return Response.json({ error: 'Recording is too long' }, { status: 413 });
+      }
     }
     if (!hasGeminiKey()) {
       return Response.json(
@@ -37,7 +56,9 @@ export async function POST(request: Request) {
 
     let parsed: ParsedInventoryItem;
     try {
-      parsed = await parseInventoryText(text.trim(), categories);
+      parsed = hasAudio
+        ? await parseInventoryAudio(audio!, mimeType!, categories)
+        : await parseInventoryText(text!.trim(), categories);
     } catch (err) {
       console.error('[api] ai-parse failed', (err as Error)?.message);
       return Response.json(

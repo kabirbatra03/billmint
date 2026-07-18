@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { SaveFormat, ImageManipulator } from 'expo-image-manipulator';
+import {
+  useAudioRecorder,
+  useAudioRecorderState,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  IOSOutputFormat,
+  AudioQuality,
+  type RecordingOptions,
+} from 'expo-audio';
+import { readAsStringAsync } from 'expo-file-system/legacy';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { Card, GradientCard } from '@/components/ui/card';
@@ -15,6 +25,41 @@ import { colors, gradients, radius } from '@/theme/tokens';
 import { useProducts, useAddProduct, useUpdateProduct, useDeleteProduct } from '@/hooks/use-products';
 import { useParseInventoryItem } from '@/hooks/use-ai-parse';
 import { rupeesToPaise } from '@/lib/format';
+
+// Voice input: cap each clip so payloads stay tiny (~1MB) and Gemini stays cheap.
+const MAX_REC_SECS = 30;
+
+// Record in a format Gemini accepts (it rejects iOS's default .m4a): WAV on iOS,
+// AAC-ADTS on Android. Mono @ 16kHz is plenty for speech and keeps clips small.
+const REC_OPTIONS: RecordingOptions = {
+  extension: '.wav',
+  sampleRate: 16000,
+  numberOfChannels: 1,
+  bitRate: 128000,
+  isMeteringEnabled: false,
+  android: { extension: '.aac', outputFormat: 'aac_adts', audioEncoder: 'aac' },
+  ios: {
+    extension: '.wav',
+    outputFormat: IOSOutputFormat.LINEARPCM,
+    audioQuality: AudioQuality.MEDIUM,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
+  web: { mimeType: 'audio/webm', bitsPerSecond: 128000 },
+};
+
+function audioMimeForUri(uri: string): string {
+  const u = uri.toLowerCase();
+  if (u.endsWith('.aac')) return 'audio/aac';
+  if (u.endsWith('.mp3')) return 'audio/mp3';
+  return 'audio/wav';
+}
+
+function fmtClock(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 const SIZE_PRESETS = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
 const COLOR_PRESETS = ['Red', 'Blue', 'Black', 'White', 'Green', 'Pink'];
@@ -99,9 +144,10 @@ function Toggle({ icon, label, active, onPress }: { icon: string; label: string;
 
 export default function AddItem() {
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, mode: modeParam } = useLocalSearchParams<{ id?: string; mode?: string }>();
   const editing = !!id;
-  const [mode, setMode] = useState<'ai' | 'form'>('form');
+  // Honor an initial ?mode=ai (e.g. from the Home AI Assistant card); editing is always form-only.
+  const [mode, setMode] = useState<'ai' | 'form'>(!editing && modeParam === 'ai' ? 'ai' : 'form');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [hasSizes, setHasSizes] = useState(false);
@@ -199,31 +245,110 @@ export default function AddItem() {
   const deleteProduct = useDeleteProduct();
   const parseItem = useParseInventoryItem();
 
-  // Send the description to Gemini, drop the fields into the Form, and switch to
-  // it so the vendor reviews/corrects before saving (never auto-saves).
-  async function runAiParse() {
-    const text = aiText.trim();
-    if (!text || parseItem.isPending) return;
+  // Voice input. The recorder captures a short clip; a JS timer enforces the cap
+  // and drives the single completion path (so manual-stop and auto-stop share it).
+  const recorder = useAudioRecorder(REC_OPTIONS);
+  const recorderState = useAudioRecorderState(recorder);
+  const [recording, setRecording] = useState(false);
+  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finishing = useRef(false); // guard against double completion (timer + tap)
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  const remaining = Math.max(0, MAX_REC_SECS - Math.floor(recorderState.durationMillis / 1000));
+
+  // Pulse the mic while recording.
+  useEffect(() => {
+    if (!recording) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.4, duration: 600, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 600, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [recording, pulse]);
+
+  // Map parsed fields into the Form and switch to it for review (never auto-saves).
+  function applyParsed(p: Awaited<ReturnType<typeof parseItem.mutateAsync>>) {
+    setName(p.name);
+    setCategory(p.category);
+    const withSizes = p.sizes.length > 0;
+    const withColors = p.colors.length > 0;
+    setHasSizes(withSizes);
+    setHasColors(withColors);
+    setSizes(p.sizes);
+    setColorList(p.colors);
+    setUnit(withSizes || withColors ? 'pcs' : p.unit);
+    setStock(p.qty > 0 ? String(p.qty) : '');
+    setCost(p.cost_rupees > 0 ? String(p.cost_rupees) : '');
+    setSell(p.sell_rupees > 0 ? String(p.sell_rupees) : '');
+    setTriedSave(false);
+    setError(null);
+    setMode('form');
+  }
+
+  async function runParse(input: Parameters<typeof parseItem.mutateAsync>[0]) {
+    if (parseItem.isPending) return;
     setAiError(null);
     try {
-      const p = await parseItem.mutateAsync(text);
-      setName(p.name);
-      setCategory(p.category);
-      const withSizes = p.sizes.length > 0;
-      const withColors = p.colors.length > 0;
-      setHasSizes(withSizes);
-      setHasColors(withColors);
-      setSizes(p.sizes);
-      setColorList(p.colors);
-      setUnit(withSizes || withColors ? 'pcs' : p.unit);
-      setStock(p.qty > 0 ? String(p.qty) : '');
-      setCost(p.cost_rupees > 0 ? String(p.cost_rupees) : '');
-      setSell(p.sell_rupees > 0 ? String(p.sell_rupees) : '');
-      setTriedSave(false);
-      setError(null);
-      setMode('form');
+      applyParsed(await parseItem.mutateAsync(input));
     } catch (e) {
       setAiError((e as Error).message ?? 'Could not read that — try again.');
+    }
+  }
+
+  function runAiParse() {
+    const text = aiText.trim();
+    if (!text) return;
+    void runParse({ text });
+  }
+
+  async function startRecording() {
+    setAiError(null);
+    try {
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) {
+        setAiError('Microphone access is needed to describe a product by voice.');
+        return;
+      }
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      finishing.current = false;
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setRecording(true);
+      stopTimer.current = setTimeout(() => void finishRecording(), MAX_REC_SECS * 1000);
+    } catch {
+      setAiError('Could not start recording. Please try again.');
+      setRecording(false);
+    }
+  }
+
+  // Stop, read the clip as base64, and send it to Gemini. `cancel` discards it.
+  async function finishRecording(cancel = false) {
+    if (finishing.current) return;
+    finishing.current = true;
+    if (stopTimer.current) {
+      clearTimeout(stopTimer.current);
+      stopTimer.current = null;
+    }
+    setRecording(false);
+    try {
+      await recorder.stop();
+    } catch {
+      /* already stopped */
+    }
+    if (cancel) return;
+    const uri = recorder.uri;
+    if (!uri) {
+      setAiError('That recording came through empty — please try again.');
+      return;
+    }
+    try {
+      const base64 = await readAsStringAsync(uri, { encoding: 'base64' });
+      await runParse({ audio: base64, mimeType: audioMimeForUri(uri) });
+    } catch {
+      setAiError('Could not read that recording — please try again.');
     }
   }
 
@@ -330,53 +455,94 @@ export default function AddItem() {
             </Text>
           </GradientCard>
 
-          <View style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16, minHeight: 140 }}>
-            <TextInput
-              value={aiText}
-              onChangeText={(t) => {
-                setAiText(t);
-                if (aiError) setAiError(null);
-              }}
-              placeholder={'e.g. “Purchased 10 Floral Kurtis at ₹1000 each, selling at ₹1750, size S to XXL”'}
-              placeholderTextColor={colors.textTertiary}
-              multiline
-              textAlignVertical="top"
-              editable={!parseItem.isPending}
-              style={{ flex: 1, minHeight: 108, fontFamily: 'PlusJakartaSans_500Medium', fontSize: 15, lineHeight: 22, color: colors.textPrimary }}
-            />
-          </View>
-
           {aiError ? (
             <Text variant="caption" color={colors.alertText}>
               {aiError}
             </Text>
           ) : null}
 
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, opacity: 0.5 }}>
-              <Icon name="mic" size={18} color={colors.teal} />
+          {parseItem.isPending ? (
+            // Understanding — after typing or a voice clip is captured.
+            <View style={{ alignItems: 'center', gap: 12, paddingVertical: 40 }}>
+              <ActivityIndicator size="large" color={colors.teal} />
               <Text variant="bodyStrong" color={colors.teal}>
-                Speak
+                Understanding…
               </Text>
             </View>
-            <Pressable style={{ flex: 2, opacity: aiText.trim() && !parseItem.isPending ? 1 : 0.5 }} onPress={runAiParse} disabled={!aiText.trim() || parseItem.isPending}>
-              <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                {parseItem.isPending ? (
-                  <ActivityIndicator color={colors.white} />
-                ) : (
-                  <>
+          ) : recording ? (
+            // Live recording — no text box, just the mic, a countdown, and controls.
+            <View style={{ alignItems: 'center', gap: 20, paddingVertical: 24 }}>
+              <Animated.View
+                style={{ opacity: pulse, width: 108, height: 108, borderRadius: 54, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: colors.teal, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="mic" size={34} color={colors.white} />
+                </View>
+              </Animated.View>
+              <View style={{ alignItems: 'center', gap: 4 }}>
+                <Text variant="h1">{fmtClock(recorderState.durationMillis / 1000)}</Text>
+                <Text variant="caption" color={colors.textTertiary}>
+                  Listening… {remaining}s left. Speak in Hindi, Hinglish, or English.
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 12, alignSelf: 'stretch' }}>
+                <Pressable style={{ flex: 1 }} onPress={() => void finishRecording(true)}>
+                  <View style={{ height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text variant="bodyStrong" color={colors.textSecondary}>
+                      Cancel
+                    </Text>
+                  </View>
+                </Pressable>
+                <Pressable style={{ flex: 2 }} onPress={() => void finishRecording(false)}>
+                  <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                    <Icon name="check" size={18} color={colors.white} />
+                    <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 15 }}>
+                      Stop & Read
+                    </Text>
+                  </GradientCard>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <>
+              <View style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16, minHeight: 140 }}>
+                <TextInput
+                  value={aiText}
+                  onChangeText={(t) => {
+                    setAiText(t);
+                    if (aiError) setAiError(null);
+                  }}
+                  placeholder={'e.g. “Purchased 10 Floral Kurtis at ₹1000 each, selling at ₹1750, size S to XXL”'}
+                  placeholderTextColor={colors.textTertiary}
+                  multiline
+                  textAlignVertical="top"
+                  style={{ flex: 1, minHeight: 108, fontFamily: 'PlusJakartaSans_500Medium', fontSize: 15, lineHeight: 22, color: colors.textPrimary }}
+                />
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <Pressable style={{ flex: 1 }} onPress={() => void startRecording()}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+                    <Icon name="mic" size={18} color={colors.teal} />
+                    <Text variant="bodyStrong" color={colors.teal}>
+                      Speak
+                    </Text>
+                  </View>
+                </Pressable>
+                <Pressable style={{ flex: 2, opacity: aiText.trim() ? 1 : 0.5 }} onPress={runAiParse} disabled={!aiText.trim()}>
+                  <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
                     <Icon name="zap" size={18} color={colors.white} />
                     <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 15 }}>
                       Add with AI
                     </Text>
-                  </>
-                )}
-              </GradientCard>
-            </Pressable>
-          </View>
-          <Text variant="caption" color={colors.textTertiary} style={{ textAlign: 'center' }}>
-            BillMint reads your description and fills the form — you can review and edit before saving. Voice input is coming soon.
-          </Text>
+                  </GradientCard>
+                </Pressable>
+              </View>
+              <Text variant="caption" color={colors.textTertiary} style={{ textAlign: 'center' }}>
+                Tap Speak to describe it out loud, or type above — BillMint fills the form for you to review before saving.
+              </Text>
+            </>
+          )}
         </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 20, paddingBottom: insets.bottom + 100 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
