@@ -10,12 +10,19 @@ create table if not exists products (
   name                text not null,
   code                text,
   category            text,
-  sizes               text not null default '[]',   -- JSON array of size labels
-  colors              text not null default '[]',   -- JSON array of colour labels
+  -- Flexible variant dimensions: JSON array of {name, values[]}, e.g.
+  -- [{"name":"Size","values":["S","M"]},{"name":"Color","values":["Red"]}].
+  -- Empty '[]' = a simple product with no options. Any business's dimensions
+  -- (Size, Color, Weight, Material, Flavour, …) live here; the clothing-only
+  -- `sizes`/`colors` columns below are LEGACY (kept for back-compat, no longer
+  -- written — see db/backfill-options.mjs which migrates them into `options`).
+  options             text not null default '[]',
+  sizes               text not null default '[]',   -- LEGACY: JSON array of size labels
+  colors              text not null default '[]',   -- LEGACY: JSON array of colour labels
   qty                 integer not null default 0,    -- maintained total = sum(product_variants.qty)
   unit                text not null default 'pcs',
-  cost_paise          integer not null default 0,
-  sell_paise          integer not null default 0,
+  cost_paise          integer not null default 0,    -- default cost for every variant (paise)
+  sell_paise          integer not null default 0,    -- default sell price for every variant (paise)
   low_stock_threshold integer not null default 5,
   created_at          text not null,
   updated_at          text not null,
@@ -26,14 +33,21 @@ create index if not exists products_user_idx on products (user_id);
 create unique index if not exists products_user_code_uidx
   on products (user_id, code) where code is not null;
 
--- Per-variant stock: one row per size×colour combination. A "simple" product
--- (no sizes/colours) has exactly one row with size=null, color=null. The
+-- Per-variant stock: one row per combination of the product's options. A
+-- "simple" product (no options) has exactly one row with attributes = '{}'. The
 -- product's total stock (products.qty) is the sum of its variants' qty.
 create table if not exists product_variants (
   id         text primary key,
   product_id text not null references products (id) on delete cascade,
-  size       text,   -- null when the product has no size dimension
-  color      text,   -- null when the product has no colour dimension
+  -- Flexible variant values: JSON object keyed by option name, e.g.
+  -- {"Size":"L","Color":"Red"}. '{}' for a simple product. `label` is the
+  -- denormalized display, e.g. "L · Red" (built from attributes).
+  attributes text not null default '{}',
+  label      text,
+  sell_paise integer,   -- per-variant sell override in paise; null = inherit products.sell_paise
+  cost_paise integer,   -- per-variant cost override in paise; null = inherit products.cost_paise
+  size       text,   -- LEGACY: null when the product has no size dimension
+  color      text,   -- LEGACY: null when the product has no colour dimension
   qty        integer not null default 0,
   created_at text not null,
   updated_at text not null
