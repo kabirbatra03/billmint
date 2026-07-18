@@ -8,6 +8,8 @@ import { colors, gradients, radius } from '@/theme/tokens';
 import { authClient } from '@/lib/auth-client';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/providers/auth-provider';
+import { BusinessTypePicker } from '@/components/business-type-picker';
+import { getBusinessType, type BusinessType } from '@/lib/business-types';
 
 function TextField({
   label,
@@ -63,6 +65,7 @@ export default function CompleteProfile() {
   const [shopName, setShopName] = useState('');
   const [ownerName, setOwnerName] = useState(user?.owner_name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
+  const [businessType, setBusinessType] = useState<BusinessType>(getBusinessType(user?.business_type).id);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
@@ -88,6 +91,7 @@ export default function CompleteProfile() {
         shop_name: shopName.trim(),
         owner_name: ownerName.trim(),
         phone: phone.trim() || undefined,
+        business_type: businessType,
         profile_completed: true,
       });
       if (error) {
@@ -123,6 +127,13 @@ export default function CompleteProfile() {
           <TextField label="Shop Name" icon="home" value={shopName} onChangeText={setShopName} placeholder="e.g. Zara Fashion House" />
           <TextField label="Owner Name" icon="user" value={ownerName} onChangeText={setOwnerName} placeholder="e.g. Arjun Mehta" />
           <TextField label="Phone (optional)" icon="phone" value={phone} onChangeText={setPhone} placeholder="e.g. 98765 43210" keyboardType="phone-pad" />
+
+          <View style={{ gap: 10 }}>
+            <Text variant="overline" style={{ letterSpacing: 0.4 }}>
+              What do you sell?
+            </Text>
+            <BusinessTypePicker value={businessType} onSelect={setBusinessType} />
+          </View>
 
           <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 4 }} />
           <Text variant="caption" color={colors.textSecondary} style={{ marginTop: -4 }}>

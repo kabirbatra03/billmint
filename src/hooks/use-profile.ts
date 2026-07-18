@@ -5,6 +5,7 @@ export type Profile = {
   shop_name: string;
   owner_name: string;
   phone: string | null;
+  business_type: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -23,6 +24,7 @@ export function useProfile() {
         shop_name: user.shop_name ?? '',
         owner_name: user.owner_name ?? '',
         phone: user.phone ?? null,
+        business_type: (user.business_type as string | undefined) ?? null,
         created_at: (user.createdAt as unknown as string) ?? '',
         updated_at: (user.updatedAt as unknown as string) ?? '',
       }

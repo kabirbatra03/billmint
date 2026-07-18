@@ -30,6 +30,9 @@ export const auth = betterAuth({
       shop_name: { type: 'string', required: true, input: true },
       owner_name: { type: 'string', required: true, input: true },
       phone: { type: 'string', required: false, input: true },
+      // Vendor's sector (see lib/business-types.ts) — seeds Add-Item defaults.
+      // Optional: existing accounts have none and fall back to "General".
+      business_type: { type: 'string', required: false, input: true },
       // Gates the app behind the profile-completion step. Defaults true, so
       // email signups (which collect shop/owner up front) skip it; Google
       // sign-ups are set false below and must finish the second step.

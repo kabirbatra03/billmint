@@ -11,6 +11,7 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { colors, gradients, radius } from '@/theme/tokens';
 import { useAuth } from '@/providers/auth-provider';
 import { useProfile } from '@/hooks/use-profile';
+import { getBusinessType } from '@/lib/business-types';
 
 const ACCOUNT = [
   { title: 'Business Profile', sub: 'Name, GSTIN, address', icon: 'home', tint: colors.teal, bg: colors.tintTeal },
@@ -25,6 +26,7 @@ export default function Settings() {
   const { data: profile } = useProfile();
   const owner = profile?.owner_name || 'Owner';
   const shopName = profile?.shop_name || 'Your Shop';
+  const business = getBusinessType(profile?.business_type);
   const initial = owner.charAt(0).toUpperCase();
   const [lowStock, setLowStock] = useState(true);
   const [invoicePaid, setInvoicePaid] = useState(true);
@@ -58,6 +60,23 @@ export default function Settings() {
           </View>
           <Icon name="chevron-right" size={20} color={colors.textTertiary} />
         </GradientCard>
+
+        {/* Shop */}
+        <View style={{ gap: 12 }}>
+          <SectionLabel title="Shop" />
+          <Card padded={false} elevated style={{ overflow: 'hidden' }}>
+            <Pressable onPress={() => router.push('/business-type')}>
+              <Row
+                icon="grid"
+                bg={colors.tintTeal}
+                tint={colors.teal}
+                title="Business type"
+                sub={`${business.emoji}  ${business.label}`}
+                right={<Icon name="chevron-right" size={18} color={colors.textTertiary} />}
+              />
+            </Pressable>
+          </Card>
+        </View>
 
         {/* Appearance */}
         <View style={{ gap: 12 }}>

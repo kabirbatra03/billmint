@@ -19,6 +19,7 @@ export const authClient = createAuthClient({
         shop_name: { type: 'string' },
         owner_name: { type: 'string' },
         phone: { type: 'string', required: false },
+        business_type: { type: 'string', required: false },
         profile_completed: { type: 'boolean', required: false },
       },
     }),
