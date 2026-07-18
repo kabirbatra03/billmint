@@ -13,6 +13,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { ChipInput } from '@/components/ui/chip-input';
 import { colors, gradients, radius } from '@/theme/tokens';
 import { useProducts, useAddProduct, useUpdateProduct, useDeleteProduct } from '@/hooks/use-products';
+import { useParseInventoryItem } from '@/hooks/use-ai-parse';
 import { rupeesToPaise } from '@/lib/format';
 
 const SIZE_PRESETS = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
@@ -117,6 +118,8 @@ export default function AddItem() {
   const [existingImageUri, setExistingImageUri] = useState<string | null>(null); // current stored photo when editing
   const [error, setError] = useState<string | null>(null);
   const [triedSave, setTriedSave] = useState(false); // reveal field errors only after a Save attempt
+  const [aiText, setAiText] = useState(''); // AI tab: the free-text description
+  const [aiError, setAiError] = useState<string | null>(null);
 
   async function pickPhoto(source: 'camera' | 'library') {
     setError(null);
@@ -194,6 +197,36 @@ export default function AddItem() {
   const addProduct = useAddProduct();
   const updateProduct = useUpdateProduct();
   const deleteProduct = useDeleteProduct();
+  const parseItem = useParseInventoryItem();
+
+  // Send the description to Gemini, drop the fields into the Form, and switch to
+  // it so the vendor reviews/corrects before saving (never auto-saves).
+  async function runAiParse() {
+    const text = aiText.trim();
+    if (!text || parseItem.isPending) return;
+    setAiError(null);
+    try {
+      const p = await parseItem.mutateAsync(text);
+      setName(p.name);
+      setCategory(p.category);
+      const withSizes = p.sizes.length > 0;
+      const withColors = p.colors.length > 0;
+      setHasSizes(withSizes);
+      setHasColors(withColors);
+      setSizes(p.sizes);
+      setColorList(p.colors);
+      setUnit(withSizes || withColors ? 'pcs' : p.unit);
+      setStock(p.qty > 0 ? String(p.qty) : '');
+      setCost(p.cost_rupees > 0 ? String(p.cost_rupees) : '');
+      setSell(p.sell_rupees > 0 ? String(p.sell_rupees) : '');
+      setTriedSave(false);
+      setError(null);
+      setMode('form');
+    } catch (e) {
+      setAiError((e as Error).message ?? 'Could not read that — try again.');
+    }
+  }
+
   const saving = addProduct.isPending || updateProduct.isPending;
   const canSave =
     name.trim().length > 0 &&
@@ -298,29 +331,51 @@ export default function AddItem() {
           </GradientCard>
 
           <View style={{ backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, borderCurve: 'continuous', padding: 16, minHeight: 140 }}>
-            <Text variant="body" color={colors.textTertiary} style={{ lineHeight: 22 }}>
-              e.g. &ldquo;I purchased 10 Floral Kurtis from Raza Textiles at ₹1000 each, selling at ₹1750, size S to XXL&rdquo;
-            </Text>
+            <TextInput
+              value={aiText}
+              onChangeText={(t) => {
+                setAiText(t);
+                if (aiError) setAiError(null);
+              }}
+              placeholder={'e.g. “Purchased 10 Floral Kurtis at ₹1000 each, selling at ₹1750, size S to XXL”'}
+              placeholderTextColor={colors.textTertiary}
+              multiline
+              textAlignVertical="top"
+              editable={!parseItem.isPending}
+              style={{ flex: 1, minHeight: 108, fontFamily: 'PlusJakartaSans_500Medium', fontSize: 15, lineHeight: 22, color: colors.textPrimary }}
+            />
           </View>
 
+          {aiError ? (
+            <Text variant="caption" color={colors.alertText}>
+              {aiError}
+            </Text>
+          ) : null}
+
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, opacity: 0.5 }}>
               <Icon name="mic" size={18} color={colors.teal} />
               <Text variant="bodyStrong" color={colors.teal}>
                 Speak
               </Text>
             </View>
-            <Pressable style={{ flex: 2 }} onPress={() => setMode('form')}>
+            <Pressable style={{ flex: 2, opacity: aiText.trim() && !parseItem.isPending ? 1 : 0.5 }} onPress={runAiParse} disabled={!aiText.trim() || parseItem.isPending}>
               <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                <Icon name="zap" size={18} color={colors.white} />
-                <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 15 }}>
-                  Add with AI
-                </Text>
+                {parseItem.isPending ? (
+                  <ActivityIndicator color={colors.white} />
+                ) : (
+                  <>
+                    <Icon name="zap" size={18} color={colors.white} />
+                    <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 15 }}>
+                      Add with AI
+                    </Text>
+                  </>
+                )}
               </GradientCard>
             </Pressable>
           </View>
           <Text variant="caption" color={colors.textTertiary} style={{ textAlign: 'center' }}>
-            AI parsing connects once the ai-parse function is deployed. Use the Form tab for now.
+            BillMint reads your description and fills the form — you can review and edit before saving. Voice input is coming soon.
           </Text>
         </ScrollView>
       ) : (
