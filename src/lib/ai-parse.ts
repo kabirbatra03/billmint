@@ -5,6 +5,9 @@
 // valid JSON in our shape. Holds GEMINI_API_KEY and must only be imported from
 // API routes — mirrors src/lib/embeddings.ts (the Voyage scan helper).
 
+/** A variation dimension the AI found, e.g. { name: "Size", values: ["S","M"] }. */
+export type ParsedOption = { name: string; values: string[] };
+
 /** Parsed product from natural language (money in RUPEES; the form converts to
  *  paise on save via rupeesToPaise). Missing fields come back as ""/0/[]. */
 export type ParsedInventoryItem = {
@@ -12,8 +15,7 @@ export type ParsedInventoryItem = {
   category: string;
   qty: number;
   unit: string;
-  sizes: string[];
-  colors: string[];
+  options: ParsedOption[];
   cost_rupees: number;
   sell_rupees: number;
 };
@@ -42,8 +44,7 @@ Extract these fields:
 - category: a short product category (e.g. "Kurtis", "Sarees", "Grocery"). Empty string if unclear.
 - qty: opening stock as a whole number. 0 if not mentioned.
 - unit: the counting unit. Choose the closest of: ${UNITS.join(', ')}. Default "pcs".
-- sizes: clothing/shoe sizes mentioned (e.g. ["S","M","L","XL"]). Expand ranges like "S to XXL" to every size in between. Empty array if none.
-- colors: colours mentioned. Empty array if none.
+- options: the variation dimensions this product comes in, as a list of {name, values}. The business may be ANY kind of shop, so detect whatever dimensions fit: {"name":"Size","values":["S","M","L"]}, {"name":"Color","values":["Red","Blue"]}, {"name":"Weight","values":["1kg","5kg"]}, {"name":"Material","values":["Steel"]}, {"name":"Flavour","values":["Mango"]}, {"name":"Strength","values":["500mg"]}, {"name":"Portion","values":["Half","Full"]}. Use a short, singular, Title-case name. Expand ranges like "S to XXL" to every value in between. Empty array if the product has no variations.
 - cost_rupees: purchase/cost price PER SINGLE UNIT in Indian rupees, as a plain number. Strip "₹", "rs", "rupees". 0 if not mentioned.
 - sell_rupees: selling price PER SINGLE UNIT in Indian rupees, as a plain number. 0 if not mentioned.
 
@@ -65,13 +66,23 @@ const RESPONSE_SCHEMA = {
     category: { type: 'STRING' },
     qty: { type: 'INTEGER' },
     unit: { type: 'STRING', enum: UNITS },
-    sizes: { type: 'ARRAY', items: { type: 'STRING' } },
-    colors: { type: 'ARRAY', items: { type: 'STRING' } },
+    options: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name: { type: 'STRING' },
+          values: { type: 'ARRAY', items: { type: 'STRING' } },
+        },
+        required: ['name', 'values'],
+        propertyOrdering: ['name', 'values'],
+      },
+    },
     cost_rupees: { type: 'NUMBER' },
     sell_rupees: { type: 'NUMBER' },
   },
-  required: ['name', 'category', 'qty', 'unit', 'sizes', 'colors', 'cost_rupees', 'sell_rupees'],
-  propertyOrdering: ['name', 'category', 'qty', 'unit', 'sizes', 'colors', 'cost_rupees', 'sell_rupees'],
+  required: ['name', 'category', 'qty', 'unit', 'options', 'cost_rupees', 'sell_rupees'],
+  propertyOrdering: ['name', 'category', 'qty', 'unit', 'options', 'cost_rupees', 'sell_rupees'],
 } as const;
 
 function num(v: unknown): number {
@@ -82,6 +93,18 @@ function num(v: unknown): number {
 function strArray(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
   return v.map((x) => String(x).trim()).filter(Boolean);
+}
+
+function optionArray(v: unknown): ParsedOption[] {
+  if (!Array.isArray(v)) return [];
+  const out: ParsedOption[] = [];
+  for (const o of v) {
+    if (!o || typeof o !== 'object') continue;
+    const name = String((o as Record<string, unknown>).name ?? '').trim();
+    const values = strArray((o as Record<string, unknown>).values);
+    if (name && values.length > 0) out.push({ name, values });
+  }
+  return out;
 }
 
 // Gemini's inline-data cap is 20MB for the whole request; voice clips are capped
@@ -148,8 +171,7 @@ async function requestGemini(
     category: String(parsed.category ?? '').trim(),
     qty: Math.max(0, Math.round(num(parsed.qty))),
     unit: UNITS.includes(String(parsed.unit)) ? String(parsed.unit) : 'pcs',
-    sizes: strArray(parsed.sizes),
-    colors: strArray(parsed.colors),
+    options: optionArray(parsed.options),
     cost_rupees: num(parsed.cost_rupees),
     sell_rupees: num(parsed.sell_rupees),
   };

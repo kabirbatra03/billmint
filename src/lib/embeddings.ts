@@ -56,16 +56,24 @@ export function toVec32Arg(nums: number[]): string {
   return `[${nums.join(',')}]`;
 }
 
-/** The text embedded for a product. Keep in sync with db/embed-products.mjs. */
+/** The text embedded for a product. Generic over the product's dimensions
+ *  (options) so it works for any business; falls back to the legacy sizes/colors
+ *  when options aren't supplied. Keep in sync with db/embed-products.mjs. */
 export function productEmbeddingText(p: {
   name: string;
   category?: string | null;
+  options?: { name: string; values: string[] }[];
   sizes?: string[];
   colors?: string[];
 }): string {
   const parts = [p.name.trim()];
   if (p.category) parts.push(`Category: ${p.category}`);
-  if (p.sizes?.length) parts.push(`Sizes: ${p.sizes.join(', ')}`);
-  if (p.colors?.length) parts.push(`Colours: ${p.colors.join(', ')}`);
+  const opts = p.options?.filter((o) => o.values.length > 0) ?? [];
+  if (opts.length > 0) {
+    for (const o of opts) parts.push(`${o.name}: ${o.values.join(', ')}`);
+  } else {
+    if (p.sizes?.length) parts.push(`Sizes: ${p.sizes.join(', ')}`);
+    if (p.colors?.length) parts.push(`Colours: ${p.colors.join(', ')}`);
+  }
   return parts.join('. ') + '.';
 }

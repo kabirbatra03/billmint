@@ -367,17 +367,15 @@ export default function AddItem() {
   }, [recording, pulse]);
 
   // Map parsed fields into the Form and switch to it for review (never auto-saves).
-  // The AI still returns sizes/colors today; map them into named dimensions. When
-  // the AI finds none, keep the business-template seed.
+  // The AI extracts generic named dimensions (Size, Color, Weight, …); map each
+  // into the editor. When the AI finds none, keep the business-template seed.
   function applyParsed(p: Awaited<ReturnType<typeof parseItem.mutateAsync>>) {
     setName(p.name);
     setCategory(p.category);
+    const templateNames = new Set(template.optionTemplates.map((t) => t.name));
     const presetOf = (n: string) => template.optionTemplates.find((t) => t.name === n)?.presets ?? [];
-    const parsedOpts: OptionDraft[] = [];
-    if (p.sizes.length > 0) parsedOpts.push({ id: uid(), name: 'Size', presets: presetOf('Size'), values: p.sizes, custom: false });
-    if (p.colors.length > 0) parsedOpts.push({ id: uid(), name: 'Color', presets: presetOf('Color'), values: p.colors, custom: false });
-    if (parsedOpts.length > 0) {
-      setOptions(parsedOpts);
+    if (p.options.length > 0) {
+      setOptions(p.options.map((o) => ({ id: uid(), name: o.name, presets: presetOf(o.name), values: o.values, custom: !templateNames.has(o.name) })));
     } else {
       setOptions(template.optionTemplates.map((t) => ({ id: uid(), name: t.name, presets: t.presets, values: [], custom: false })));
     }

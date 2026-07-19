@@ -12,9 +12,7 @@ import { useProducts } from '@/hooks/use-products';
 import { useCart } from '@/providers/cart-provider';
 import { productVisual } from '@/lib/product-display';
 import { formatPaise } from '@/lib/format';
-import type { ProductVariant } from '@/types/db';
-
-const variantLabel = (v: ProductVariant) => [v.size, v.color].filter(Boolean).join(' · ') || 'Default';
+import { variantLabel, variantSellPaise } from '@/lib/variants';
 
 export default function VariantSelect() {
   const insets = useSafeAreaInsets();
@@ -44,7 +42,9 @@ export default function VariantSelect() {
   const v = productVisual(product.category);
   const maxQty = selected?.qty ?? 0;
   const canAdd = !!selected && maxQty > 0;
-  const linePaise = qty * product.sell_paise;
+  const unitPaise = variantSellPaise(product, selected); // per-variant price when set, else product default
+  const anyOverride = variants.some((vr) => vr.sell_paise != null);
+  const linePaise = qty * unitPaise;
 
   function pick(variantId: string, available: number) {
     setSelId(variantId);
@@ -58,7 +58,7 @@ export default function VariantSelect() {
       variant_id: selected.id,
       name: product!.name,
       variant: variantLabel(selected),
-      unit_price_paise: product!.sell_paise,
+      unit_price_paise: variantSellPaise(product!, selected),
       qty,
       image_uri: product!.image_uri,
     });
@@ -87,7 +87,7 @@ export default function VariantSelect() {
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong">{product.name}</Text>
           <Text variant="captionStrong" color={colors.teal}>
-            {formatPaise(product.sell_paise)} each
+            {formatPaise(unitPaise)} each
           </Text>
         </View>
         <Pressable onPress={() => router.back()} hitSlop={8} style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.tintSlate, alignItems: 'center', justifyContent: 'center' }}>
@@ -97,7 +97,7 @@ export default function VariantSelect() {
 
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }} showsVerticalScrollIndicator={false}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text variant="h2">Select variant</Text>
+          <Text variant="h2">Choose one</Text>
           {selected ? (
             <View style={{ backgroundColor: colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 5 }}>
               <Text variant="captionStrong" color={colors.teal}>
@@ -128,6 +128,11 @@ export default function VariantSelect() {
                 <Text variant="caption" color={out ? colors.alertText : active ? colors.teal700 : colors.textTertiary}>
                   {out ? 'Out of stock' : `${vr.qty} left`}
                 </Text>
+                {anyOverride ? (
+                  <Text variant="captionStrong" color={active ? colors.teal : colors.textSecondary}>
+                    {formatPaise(variantSellPaise(product, vr))}
+                  </Text>
+                ) : null}
               </Pressable>
             );
           })}
@@ -138,7 +143,7 @@ export default function VariantSelect() {
             <View>
               <Text variant="bodyStrong">Quantity · {variantLabel(selected)}</Text>
               <Text variant="caption">
-                {qty} × {formatPaise(product.sell_paise)} ={' '}
+                {qty} × {formatPaise(unitPaise)} ={' '}
                 <Text variant="captionStrong" color={colors.teal}>
                   {formatPaise(linePaise)}
                 </Text>

@@ -14,6 +14,7 @@ import { useProducts } from '@/hooks/use-products';
 import { useCart } from '@/providers/cart-provider';
 import { formatPaise, isLowStock } from '@/lib/format';
 import { productVisual } from '@/lib/product-display';
+import { hasVariants, variantSellPaise } from '@/lib/variants';
 import type { Product } from '@/types/db';
 
 export default function ProductSearch() {
@@ -105,21 +106,22 @@ function ProductRow({ product: p }: { product: Product }) {
   const low = isLowStock(p.qty, p.low_stock_threshold);
   const { addItem } = useCart();
   const [added, setAdded] = useState(false);
-  const hasVariants = p.sizes.length > 0 || p.colors.length > 0;
+  const hasVar = hasVariants(p);
 
   function onAdd() {
-    // Products with sizes/colours pick an exact variant; simple products add
+    // Products with dimensions pick an exact variant; simple products add
     // straight to the cart (single default variant), mirroring the stock list.
-    if (hasVariants) {
+    if (hasVar) {
       router.push({ pathname: '/variant-select', params: { id: p.id } });
       return;
     }
+    const variant = p.variants[0];
     addItem({
       product_id: p.id,
-      variant_id: p.variants[0]?.id ?? null,
+      variant_id: variant?.id ?? null,
       name: p.name,
       variant: null,
-      unit_price_paise: p.sell_paise,
+      unit_price_paise: variantSellPaise(p, variant),
       image_uri: p.image_uri,
     });
     setAdded(true);
@@ -153,9 +155,9 @@ function ProductRow({ product: p }: { product: Product }) {
         disabled={added}
         style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: added ? colors.tintGreen : colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 }}
       >
-        <Icon name={added ? 'check' : hasVariants ? 'sliders' : 'plus'} size={14} color={added ? colors.emerald700 : colors.teal} />
+        <Icon name={added ? 'check' : hasVar ? 'sliders' : 'plus'} size={14} color={added ? colors.emerald700 : colors.teal} />
         <Text variant="captionStrong" color={added ? colors.emerald700 : colors.teal}>
-          {added ? 'Added' : hasVariants ? 'Size' : 'Add'}
+          {added ? 'Added' : hasVar ? 'Choose' : 'Add'}
         </Text>
       </Pressable>
     </Card>

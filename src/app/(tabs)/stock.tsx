@@ -14,6 +14,7 @@ import { useProducts } from '@/hooks/use-products';
 import { useCart } from '@/providers/cart-provider';
 import { formatPaise, marginLabel, isLowStock } from '@/lib/format';
 import { productVisual } from '@/lib/product-display';
+import { hasVariants, variantSellPaise, optionsSummary } from '@/lib/variants';
 import type { Product } from '@/types/db';
 
 export default function Stock() {
@@ -128,23 +129,26 @@ function ProductCard({ product: p }: { product: Product }) {
   const margin = marginLabel(p.cost_paise, p.sell_paise);
   const { addItem } = useCart();
   const [added, setAdded] = useState(false);
-  const hasVariants = p.sizes.length > 0 || p.colors.length > 0;
+  const hasVar = hasVariants(p);
+  const summary = optionsSummary(p);
+  const firstOption = p.options[0];
 
   function addSimple() {
+    const variant = p.variants[0];
     addItem({
       product_id: p.id,
-      variant_id: p.variants[0]?.id ?? null,
+      variant_id: variant?.id ?? null,
       name: p.name,
       variant: null,
-      unit_price_paise: p.sell_paise,
+      unit_price_paise: variantSellPaise(p, variant),
       image_uri: p.image_uri,
     });
   }
 
   function addToCart() {
-    // Products with sizes/colours go through the picker to choose a variant;
+    // Products with dimensions go through the picker to choose a variant;
     // simple products add straight to the cart (single default variant).
-    if (hasVariants) {
+    if (hasVar) {
       router.push({ pathname: '/variant-select', params: { id: p.id } });
       return;
     }
@@ -182,14 +186,14 @@ function ProductCard({ product: p }: { product: Product }) {
               </View>
             </View>
             <Text variant="caption" style={{ marginTop: 2 }}>
-              {[p.code, p.category, p.sizes.length ? `${p.sizes.length} sizes` : null, p.colors.length ? `${p.colors.length} colours` : null].filter(Boolean).join(' · ')}
+              {[p.code, p.category, summary || null].filter(Boolean).join(' · ')}
             </Text>
           </View>
         </View>
 
-        {p.sizes.length ? (
+        {firstOption && firstOption.values.length ? (
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-            {p.sizes.map((s) => (
+            {firstOption.values.map((s) => (
               <View key={s} style={{ backgroundColor: colors.tintSlate, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
                 <Text variant="captionStrong" color={colors.textSecondary}>
                   {s}
@@ -219,7 +223,7 @@ function ProductCard({ product: p }: { product: Product }) {
           ) : null}
         </View>
 
-        {hasVariants ? (
+        {hasVar ? (
           <Pressable
             onPress={addToCart}
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.tintTeal }}

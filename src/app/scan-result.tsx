@@ -11,6 +11,7 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { colors, radius } from '@/theme/tokens';
 import { formatPaise } from '@/lib/format';
 import { productVisual } from '@/lib/product-display';
+import { hasVariants, variantSellPaise } from '@/lib/variants';
 import { useScan } from '@/providers/scan-provider';
 import type { ScanMatch } from '@/hooks/use-scan';
 import { useCart } from '@/providers/cart-provider';
@@ -151,21 +152,22 @@ function MatchCard({ match }: { match: ScanMatch }) {
   const conf = confidenceStyle(confidence);
   const { addItem } = useCart();
   const [added, setAdded] = useState(false);
-  const hasVariants = product.sizes.length > 0 || product.colors.length > 0;
+  const hasVar = hasVariants(product);
 
   function onAdd() {
-    // Products with sizes/colours pick an exact variant; simple products add
+    // Products with dimensions pick an exact variant; simple products add
     // straight to the cart (single default variant), mirroring the stock list.
-    if (hasVariants) {
+    if (hasVar) {
       router.push({ pathname: '/variant-select', params: { id: product.id } });
       return;
     }
+    const variant = product.variants[0];
     addItem({
       product_id: product.id,
-      variant_id: product.variants[0]?.id ?? null,
+      variant_id: variant?.id ?? null,
       name: product.name,
       variant: null,
-      unit_price_paise: product.sell_paise,
+      unit_price_paise: variantSellPaise(product, variant),
       image_uri: product.image_uri,
     });
     setAdded(true);
@@ -219,9 +221,9 @@ function MatchCard({ match }: { match: ScanMatch }) {
               disabled={added}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: added ? colors.tintEmerald : colors.tintTeal, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 }}
             >
-              <Icon name={added ? 'check' : hasVariants ? 'sliders' : 'plus'} size={14} color={added ? colors.emerald700 : colors.teal} />
+              <Icon name={added ? 'check' : hasVar ? 'sliders' : 'plus'} size={14} color={added ? colors.emerald700 : colors.teal} />
               <Text variant="captionStrong" color={added ? colors.emerald700 : colors.teal}>
-                {added ? 'Added' : hasVariants ? 'Choose' : 'Add'}
+                {added ? 'Added' : hasVar ? 'Choose' : 'Add'}
               </Text>
             </Pressable>
           </View>

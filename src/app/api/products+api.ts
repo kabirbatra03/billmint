@@ -13,7 +13,7 @@ import type { DraftVariant, NewProduct, Product, ProductOption, ProductVariant }
 export async function updateProductEmbedding(
   id: string,
   userId: string,
-  p: { name: string; category?: string | null; sizes?: string[]; colors?: string[] },
+  p: { name: string; category?: string | null; options?: ProductOption[]; sizes?: string[]; colors?: string[] },
   image?: string,
 ): Promise<void> {
   if (!hasVoyageKey()) return;
@@ -210,12 +210,7 @@ export async function POST(request: Request) {
     await updateProductEmbedding(
       id,
       userId,
-      {
-        name: input.name,
-        category: input.category ?? null,
-        sizes: options.find((o) => o.name === 'Size')?.values ?? input.sizes ?? [],
-        colors: options.find((o) => o.name === 'Color')?.values ?? input.colors ?? [],
-      },
+      { name: input.name, category: input.category ?? null, options },
       input.image,
     );
 
