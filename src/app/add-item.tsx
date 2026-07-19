@@ -24,7 +24,9 @@ import { ChipInput } from '@/components/ui/chip-input';
 import { colors, gradients, radius } from '@/theme/tokens';
 import { useProducts, useAddProduct, useUpdateProduct, useDeleteProduct } from '@/hooks/use-products';
 import { useParseInventoryItem } from '@/hooks/use-ai-parse';
+import { useProfile } from '@/hooks/use-profile';
 import { rupeesToPaise } from '@/lib/format';
+import { getBusinessType, COMMON_OPTION_NAMES, type BusinessTypeDef } from '@/lib/business-types';
 
 // Voice input: cap each clip so payloads stay tiny (~1MB) and Gemini stays cheap.
 const MAX_REC_SECS = 30;
@@ -61,31 +63,47 @@ function fmtClock(secs: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const SIZE_PRESETS = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
-const COLOR_PRESETS = ['Red', 'Blue', 'Black', 'White', 'Green', 'Pink'];
-const UNITS = ['pcs', 'kg', 'g', 'litre', 'ml', 'metre', 'dozen', 'box', 'packet', 'pair'];
 const GST = ['0%', '5%', '12%', '18%', '28%'];
 
-type Combo = { size: string | null; color: string | null; key: string; label: string };
+let _uid = 0;
+const uid = () => `o${++_uid}`;
 
-/** Build the size×colour combinations to count stock for. */
-function buildCombos(hasSizes: boolean, sizes: string[], hasColors: boolean, colorList: string[]): Combo[] {
-  const sizeAxis: (string | null)[] = hasSizes ? sizes : [null];
-  const colorAxis: (string | null)[] = hasColors ? colorList : [null];
-  if (sizeAxis.length === 0 || colorAxis.length === 0) return [];
-  const out: Combo[] = [];
-  for (const s of sizeAxis) {
-    for (const c of colorAxis) {
-      out.push({
-        size: s,
-        color: c,
-        key: `${s ?? ''}|${c ?? ''}`,
-        label: [s, c].filter(Boolean).join(' · ') || 'Default',
-      });
-    }
-  }
-  return out;
+// One product dimension being edited (e.g. name "Size", values ["S","M"]). Seeded
+// from the vendor's business template (custom:false, with tap-able presets) or
+// added by the vendor via "+ Add a variation" (custom:true, no presets).
+type OptionDraft = { id: string; name: string; presets: string[]; values: string[]; custom: boolean };
+
+type Combo = { key: string; label: string; attributes: Record<string, string> };
+
+// Options actually in play: named AND with at least one value. An empty option
+// (e.g. a "Size" section the vendor left blank) is ignored, so the product is
+// treated as simple until values are added.
+function activeOptions(options: OptionDraft[]): OptionDraft[] {
+  return options.filter((o) => o.name.trim().length > 0 && o.values.length > 0);
 }
+
+/** Cartesian product across all active options → one combo per combination. Key
+ *  and label use the active-option order so they stay stable for edit hydration. */
+function buildCombos(options: OptionDraft[]): Combo[] {
+  const active = activeOptions(options);
+  if (active.length === 0) return [];
+  let acc: Record<string, string>[] = [{}];
+  for (const o of active) {
+    const name = o.name.trim();
+    const next: Record<string, string>[] = [];
+    for (const c of acc) for (const v of o.values) next.push({ ...c, [name]: v });
+    acc = next;
+  }
+  return acc.map((attributes) => {
+    const vals = active.map((o) => attributes[o.name.trim()]);
+    return { key: vals.join('|'), label: vals.join(' · '), attributes };
+  });
+}
+
+const comboKeyFor = (attributes: Record<string, string>, active: OptionDraft[]) =>
+  active.map((o) => attributes[o.name.trim()] ?? '').join('|');
+
+const isSizeName = (name: string) => name.trim().toLowerCase().includes('size');
 
 function Label({ children, hint }: { children: string; hint?: string }) {
   return (
@@ -130,15 +148,48 @@ function Input({
   );
 }
 
-function Toggle({ icon, label, active, onPress }: { icon: string; label: string; active: boolean; onPress: () => void }) {
+/** One dimension's editor: a header (fixed label for template dimensions, an
+ *  editable name for custom ones) with a remove control, and a ChipInput of its
+ *  values. Copy never uses "variant/option/attribute" — it speaks the dimension
+ *  name the vendor sees ("Sizes", "Colours", "Weight"). */
+function OptionEditor({
+  option,
+  usedNames,
+  onChangeName,
+  onChangeValues,
+  onRemove,
+}: {
+  option: OptionDraft;
+  usedNames: string[];
+  onChangeName: (name: string) => void;
+  onChangeValues: (values: string[]) => void;
+  onRemove: () => void;
+}) {
+  const nameSuggestions = COMMON_OPTION_NAMES.filter((n) => !usedNames.includes(n) || n === option.name);
   return (
-    <Pressable onPress={onPress} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: radius.md, borderCurve: 'continuous', borderWidth: 1.5, borderColor: active ? colors.teal : colors.border, backgroundColor: active ? colors.tintTeal : colors.card }}>
-      <Icon name={icon} size={18} color={active ? colors.teal : colors.textTertiary} />
-      <Text variant="bodyStrong" color={active ? colors.teal800 : colors.textPrimary} style={{ flex: 1 }}>
-        {label}
-      </Text>
-      <Icon name={active ? 'check-circle' : 'circle'} size={18} color={active ? colors.teal : colors.textTertiary} />
-    </Pressable>
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {option.custom ? (
+          <View style={{ flex: 1 }}>
+            <Combobox value={option.name} onChangeText={onChangeName} options={nameSuggestions} placeholder="e.g. Weight, Material" icon="sliders" />
+          </View>
+        ) : (
+          <Text variant="overline" style={{ flex: 1, letterSpacing: 0.4 }}>
+            {option.name.toUpperCase()}
+          </Text>
+        )}
+        <Pressable onPress={onRemove} hitSlop={8} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: colors.tintSlate, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="x" size={16} color={colors.textSecondary} />
+        </Pressable>
+      </View>
+      <ChipInput
+        values={option.values}
+        onChange={onChangeValues}
+        presets={option.presets}
+        placeholder={`Add ${option.name.trim() ? option.name.trim().toLowerCase() : 'a value'}`}
+        autoCapitalize={isSizeName(option.name) ? 'characters' : 'words'}
+      />
+    </View>
   );
 }
 
@@ -148,16 +199,19 @@ export default function AddItem() {
   const editing = !!id;
   // Honor an initial ?mode=ai (e.g. from the Home AI Assistant card); editing is always form-only.
   const [mode, setMode] = useState<'ai' | 'form'>(!editing && modeParam === 'ai' ? 'ai' : 'form');
+  const { data: profile } = useProfile();
+  const template: BusinessTypeDef = useMemo(() => getBusinessType(profile?.business_type), [profile?.business_type]);
+
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
-  const [hasSizes, setHasSizes] = useState(false);
-  const [hasColors, setHasColors] = useState(false);
-  const [sizes, setSizes] = useState<string[]>([]);
-  const [colorList, setColorList] = useState<string[]>([]);
+  const [options, setOptions] = useState<OptionDraft[]>([]);
   const [unit, setUnit] = useState('pcs');
   const [gst, setGst] = useState('5%');
   const [stock, setStock] = useState('');
   const [variantQty, setVariantQty] = useState<Record<string, string>>({});
+  const [perVariantPricing, setPerVariantPricing] = useState(false);
+  const [variantSell, setVariantSell] = useState<Record<string, string>>({});
+  const [fillAll, setFillAll] = useState('');
   const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
   const [photo, setPhoto] = useState<string | null>(null); // base64 JPEG (~512px), only set when a NEW photo is picked
@@ -190,6 +244,17 @@ export default function AddItem() {
   const { data: products } = useProducts();
   const product = editing ? products?.find((p) => p.id === id) : undefined;
 
+  // Seed a NEW item's dimensions from the vendor's business template, once the
+  // profile (and therefore the template) is known. Grocery/general seed nothing —
+  // the form stays a plain name/price/stock, no options UI shown.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (editing || seeded.current || !profile) return;
+    seeded.current = true;
+    setOptions(template.optionTemplates.map((t) => ({ id: uid(), name: t.name, presets: t.presets, values: [], custom: false })));
+    setUnit(template.units[0] ?? 'pcs');
+  }, [editing, profile, template]);
+
   // Prefill the form from the existing product exactly once (a later refetch
   // must not clobber edits the user has started making).
   const hydrated = useRef(false);
@@ -200,36 +265,68 @@ export default function AddItem() {
     setName(product.name);
     setCategory(product.category ?? '');
     setUnit(product.unit);
-    const withSizes = product.sizes.length > 0;
-    const withColors = product.colors.length > 0;
-    setHasSizes(withSizes);
-    setHasColors(withColors);
-    setSizes(product.sizes);
-    setColorList(product.colors);
-    if (withSizes || withColors) {
+    const templateNames = new Set(template.optionTemplates.map((t) => t.name));
+    const presetOf = (n: string) => template.optionTemplates.find((t) => t.name === n)?.presets ?? [];
+    const opts: OptionDraft[] = product.options.map((o) => ({
+      id: uid(),
+      name: o.name,
+      presets: presetOf(o.name),
+      values: o.values,
+      custom: !templateNames.has(o.name),
+    }));
+    setOptions(opts);
+    if (opts.length > 0) {
+      const active = activeOptions(opts);
       const qtys: Record<string, string> = {};
-      for (const v of product.variants) qtys[`${v.size ?? ''}|${v.color ?? ''}`] = String(v.qty);
+      const sells: Record<string, string> = {};
+      let perVar = false;
+      for (const v of product.variants) {
+        const key = comboKeyFor(v.attributes, active);
+        qtys[key] = String(v.qty);
+        if (v.sell_paise != null) {
+          sells[key] = String(v.sell_paise / 100);
+          perVar = true;
+        }
+      }
       setVariantQty(qtys);
+      setVariantSell(sells);
+      setPerVariantPricing(perVar);
     } else {
       setStock(String(product.variants[0]?.qty ?? product.qty));
     }
     setCost(String(product.cost_paise / 100));
     setSell(String(product.sell_paise / 100));
     setExistingImageUri(product.image_uri);
-  }, [editing, product]);
+  }, [editing, product, template]);
 
   const categoryOptions = useMemo(() => {
     const set = new Set<string>();
     for (const p of products ?? []) if (p.category) set.add(p.category);
+    for (const c of template.categories) set.add(c);
     return Array.from(set).sort();
-  }, [products]);
+  }, [products, template]);
 
-  const hasVariants = hasSizes || hasColors;
-  const combos = useMemo(
-    () => buildCombos(hasSizes, sizes, hasColors, colorList),
-    [hasSizes, sizes, hasColors, colorList],
-  );
+  const unitChips = useMemo(() => Array.from(new Set([...template.units, unit])), [template, unit]);
+
+  const combos = useMemo(() => buildCombos(options), [options]);
+  const hasVariants = combos.length > 0;
   const variantTotal = combos.reduce((s, c) => s + (parseInt(variantQty[c.key] ?? '0', 10) || 0), 0);
+  const usedNames = options.map((o) => o.name).filter(Boolean);
+
+  function addOption() {
+    setOptions((prev) => [...prev, { id: uid(), name: '', presets: [], values: [], custom: true }]);
+  }
+  function updateOption(id: string, patch: Partial<OptionDraft>) {
+    setOptions((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)));
+  }
+  function removeOption(id: string) {
+    setOptions((prev) => prev.filter((o) => o.id !== id));
+  }
+  function applyFillAll() {
+    const v = fillAll.trim();
+    if (!v) return;
+    setVariantQty(Object.fromEntries(combos.map((c) => [c.key, v])));
+  }
 
   // Required-field validation. Prices must parse to > 0; opening stock must be >= 1
   // (a fresh 0-stock item would immediately trip the low-stock banner).
@@ -270,16 +367,24 @@ export default function AddItem() {
   }, [recording, pulse]);
 
   // Map parsed fields into the Form and switch to it for review (never auto-saves).
+  // The AI still returns sizes/colors today; map them into named dimensions. When
+  // the AI finds none, keep the business-template seed.
   function applyParsed(p: Awaited<ReturnType<typeof parseItem.mutateAsync>>) {
     setName(p.name);
     setCategory(p.category);
-    const withSizes = p.sizes.length > 0;
-    const withColors = p.colors.length > 0;
-    setHasSizes(withSizes);
-    setHasColors(withColors);
-    setSizes(p.sizes);
-    setColorList(p.colors);
-    setUnit(withSizes || withColors ? 'pcs' : p.unit);
+    const presetOf = (n: string) => template.optionTemplates.find((t) => t.name === n)?.presets ?? [];
+    const parsedOpts: OptionDraft[] = [];
+    if (p.sizes.length > 0) parsedOpts.push({ id: uid(), name: 'Size', presets: presetOf('Size'), values: p.sizes, custom: false });
+    if (p.colors.length > 0) parsedOpts.push({ id: uid(), name: 'Color', presets: presetOf('Color'), values: p.colors, custom: false });
+    if (parsedOpts.length > 0) {
+      setOptions(parsedOpts);
+    } else {
+      setOptions(template.optionTemplates.map((t) => ({ id: uid(), name: t.name, presets: t.presets, values: [], custom: false })));
+    }
+    setVariantQty({});
+    setVariantSell({});
+    setPerVariantPricing(false);
+    setUnit(p.unit || template.units[0] || 'pcs');
     setStock(p.qty > 0 ? String(p.qty) : '');
     setCost(p.cost_rupees > 0 ? String(p.cost_rupees) : '');
     setSell(p.sell_rupees > 0 ? String(p.sell_rupees) : '');
@@ -353,33 +458,38 @@ export default function AddItem() {
   }
 
   const saving = addProduct.isPending || updateProduct.isPending;
-  const canSave =
-    name.trim().length > 0 &&
-    (!hasSizes || sizes.length > 0) &&
-    (!hasColors || colorList.length > 0) &&
-    sellValid &&
-    costValid &&
-    stockValid &&
-    !saving;
+  const canSave = name.trim().length > 0 && sellValid && costValid && stockValid && !saving;
 
   async function save() {
     setTriedSave(true); // surface field-level errors on the offending inputs
     if (!canSave) return;
     setError(null);
+    const active = activeOptions(options);
+    const optionsPayload = active.map((o) => ({ name: o.name.trim(), values: o.values }));
+    const defaultSell = rupeesToPaise(sell);
     const variants = hasVariants
-      ? combos.map((c) => ({ size: c.size, color: c.color, qty: parseInt(variantQty[c.key] ?? '0', 10) || 0 }))
-      : [{ size: null, color: null, qty: parseInt(stock, 10) || 0 }];
+      ? combos.map((c) => {
+          const raw = perVariantPricing ? (variantSell[c.key] ?? '').trim() : '';
+          const override = raw ? rupeesToPaise(raw) : 0;
+          return {
+            attributes: c.attributes,
+            label: c.label,
+            qty: parseInt(variantQty[c.key] ?? '0', 10) || 0,
+            // Only store an override when it's set AND differs from the product price.
+            sell_paise: override > 0 && override !== defaultSell ? override : null,
+          };
+        })
+      : [{ attributes: {}, qty: parseInt(stock, 10) || 0 }];
     const qty = variants.reduce((s, v) => s + v.qty, 0);
     const payload = {
       name: name.trim(),
       code: editing ? product?.code ?? null : null,
       category: category.trim() || null,
-      sizes: hasSizes ? sizes : [],
-      colors: hasColors ? colorList : [],
+      options: optionsPayload,
       qty,
-      unit: hasVariants ? 'pcs' : unit,
-      cost_paise: rupeesToPaise(cost),
-      sell_paise: rupeesToPaise(sell),
+      unit,
+      cost_paise: costPaise,
+      sell_paise: defaultSell,
       low_stock_threshold: editing ? product?.low_stock_threshold ?? 5 : 5,
       variants,
       image: photo ?? undefined, // omitted on edit unless a new photo was picked → keeps existing image_uri
@@ -596,84 +706,94 @@ export default function AddItem() {
 
           <View style={{ gap: 8 }}>
             <Label hint="type to search or create">CATEGORY</Label>
-            <Combobox value={category} onChangeText={setCategory} options={categoryOptions} placeholder="e.g. Kurtis" icon="tag" />
+            <Combobox value={category} onChangeText={setCategory} options={categoryOptions} placeholder={template.categories[0] ? `e.g. ${template.categories[0]}` : 'e.g. Snacks'} icon="tag" />
           </View>
 
-          <View style={{ gap: 10 }}>
-            <Label>PRODUCT OPTIONS</Label>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Toggle
-                icon="maximize-2"
-                label="Has sizes"
-                active={hasSizes}
-                onPress={() => {
-                  const next = !hasSizes;
-                  setHasSizes(next);
-                  if (next || hasColors) setUnit('pcs');
-                }}
-              />
-              <Toggle
-                icon="droplet"
-                label="Has colours"
-                active={hasColors}
-                onPress={() => {
-                  const next = !hasColors;
-                  setHasColors(next);
-                  if (next || hasSizes) setUnit('pcs');
-                }}
-              />
-            </View>
-          </View>
+          {/* Dimensions (sizes / colours / etc.) — pre-named from the business
+              template; a plain item simply has none. */}
+          {options.map((o) => (
+            <OptionEditor
+              key={o.id}
+              option={o}
+              usedNames={usedNames}
+              onChangeName={(nm) => updateOption(o.id, { name: nm })}
+              onChangeValues={(vals) => updateOption(o.id, { values: vals })}
+              onRemove={() => removeOption(o.id)}
+            />
+          ))}
 
-          {hasSizes ? (
-            <View style={{ gap: 8 }}>
-              <Label hint="tap presets or add your own">SIZES</Label>
-              <ChipInput values={sizes} onChange={setSizes} presets={SIZE_PRESETS} placeholder="Add a size" autoCapitalize="characters" />
+          <Pressable onPress={addOption} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 6 }}>
+            <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name="plus" size={16} color={colors.teal} />
             </View>
-          ) : null}
-
-          {hasColors ? (
-            <View style={{ gap: 8 }}>
-              <Label hint="tap presets or add your own">COLOURS</Label>
-              <ChipInput values={colorList} onChange={setColorList} presets={COLOR_PRESETS} placeholder="Add a colour" autoCapitalize="words" />
-            </View>
-          ) : null}
+            <Text variant="bodyStrong" color={colors.teal}>
+              {options.length > 0 ? 'Add another variation' : 'Add sizes, colours, or variations'}
+            </Text>
+          </Pressable>
 
           {/* Stock — single field, or a per-combination matrix */}
           {hasVariants ? (
             <View style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Label>STOCK BY VARIANT</Label>
+                <Label>{perVariantPricing ? 'STOCK & PRICE' : 'STOCK'}</Label>
                 <Text variant="captionStrong" color={colors.teal}>
                   Total {variantTotal}
                 </Text>
               </View>
-              {combos.length === 0 ? (
-                <Text variant="caption" color={colors.textTertiary}>
-                  Add {[hasSizes && sizes.length === 0 ? 'sizes' : '', hasColors && colorList.length === 0 ? 'colours' : ''].filter(Boolean).join(' and ')} above to set stock.
+
+              {/* Fill-down so a big grid isn't dozens of taps. */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text variant="caption" color={colors.textSecondary} style={{ flex: 1 }}>
+                  Same stock for all?
                 </Text>
-              ) : (
-                <Card style={{ padding: 8, gap: 2 }}>
-                  {combos.map((c) => (
-                    <View key={c.key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 8, paddingVertical: 4 }}>
-                      <Text variant="body" style={{ flex: 1 }}>
-                        {c.label}
-                      </Text>
-                      <View style={{ width: 92 }}>
+                <View style={{ width: 84 }}>
+                  <Input placeholder="0" value={fillAll} onChangeText={(t) => setFillAll(t.replace(/[^0-9]/g, ''))} keyboardType="numeric" />
+                </View>
+                <Pressable onPress={applyFillAll} style={{ paddingHorizontal: 14, height: 52, borderRadius: radius.md, backgroundColor: colors.tintTeal, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text variant="captionStrong" color={colors.teal}>
+                    Apply
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Card style={{ padding: 8, gap: 2 }}>
+                {combos.map((c) => (
+                  <View key={c.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 4 }}>
+                    <Text variant="body" style={{ flex: 1 }}>
+                      {c.label}
+                    </Text>
+                    <View style={{ width: 78 }}>
+                      <Input
+                        placeholder="0"
+                        value={variantQty[c.key] ?? ''}
+                        onChangeText={(t) => setVariantQty((prev) => ({ ...prev, [c.key]: t.replace(/[^0-9]/g, '') }))}
+                        keyboardType="numeric"
+                      />
+                    </View>
+                    {perVariantPricing ? (
+                      <View style={{ width: 88 }}>
                         <Input
-                          placeholder="0"
-                          value={variantQty[c.key] ?? ''}
-                          onChangeText={(t) => setVariantQty((prev) => ({ ...prev, [c.key]: t.replace(/[^0-9]/g, '') }))}
+                          placeholder={sell || '₹'}
+                          value={variantSell[c.key] ?? ''}
+                          onChangeText={(t) => setVariantSell((prev) => ({ ...prev, [c.key]: t.replace(/[^0-9.]/g, '') }))}
                           keyboardType="numeric"
                         />
                       </View>
-                    </View>
-                  ))}
-                </Card>
-              )}
+                    ) : null}
+                  </View>
+                ))}
+              </Card>
+
+              <Pressable onPress={() => setPerVariantPricing((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+                <Icon name={perVariantPricing ? 'check-square' : 'square'} size={18} color={perVariantPricing ? colors.teal : colors.textTertiary} />
+                <Text variant="caption" color={colors.textSecondary}>
+                  Different price for each variation
+                </Text>
+              </Pressable>
+
               {triedSave && !stockValid ? (
                 <Text variant="caption" color={colors.alertText}>
-                  Enter opening stock — the total across variants must be at least 1.
+                  Enter opening stock — the total must be at least 1.
                 </Text>
               ) : null}
             </View>
@@ -689,27 +809,15 @@ export default function AddItem() {
             </View>
           )}
 
-          {/* Unit — type-aware */}
-          {hasVariants ? (
-            <View style={{ gap: 8 }}>
-              <Label>UNIT</Label>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.tintSlate, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, borderCurve: 'continuous', paddingHorizontal: 14, height: 46 }}>
-                <Icon name="box" size={16} color={colors.textTertiary} />
-                <Text variant="body" color={colors.textSecondary}>
-                  Counted in pieces (pcs)
-                </Text>
-              </View>
+          {/* Unit — from the business template, editable */}
+          <View style={{ gap: 10 }}>
+            <Label>UNIT</Label>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {unitChips.map((u) => (
+                <Chip key={u} label={u} active={u === unit} onPress={() => setUnit(u)} />
+              ))}
             </View>
-          ) : (
-            <View style={{ gap: 10 }}>
-              <Label>UNIT</Label>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {UNITS.map((u) => (
-                  <Chip key={u} label={u} active={u === unit} onPress={() => setUnit(u)} />
-                ))}
-              </View>
-            </View>
-          )}
+          </View>
 
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
             <View style={{ flex: 1, gap: 8 }}>
@@ -722,7 +830,7 @@ export default function AddItem() {
               ) : null}
             </View>
             <View style={{ flex: 1, gap: 8 }}>
-              <Label hint="What you charge">SELLING PRICE (₹)</Label>
+              <Label hint={hasVariants ? 'Default for all' : 'What you charge'}>SELLING PRICE (₹)</Label>
               <Input placeholder="0" value={sell} onChangeText={(t) => setSell(t.replace(/[^0-9.]/g, ''))} keyboardType="numeric" />
               {triedSave && !sellValid ? (
                 <Text variant="caption" color={colors.alertText}>

@@ -101,11 +101,13 @@ export type DraftVariant = {
  *  as image_uri. */
 export type NewProduct = Omit<
   Product,
-  'id' | 'user_id' | 'created_at' | 'updated_at' | 'variants' | 'image_uri' | 'options'
+  'id' | 'user_id' | 'created_at' | 'updated_at' | 'variants' | 'image_uri' | 'options' | 'sizes' | 'colors'
 > & {
-  // Optional during migration: legacy clients send sizes/colors and the server
-  // derives options; the new Add-Item form sends options directly.
+  // The new Add-Item form sends `options`; legacy callers may still send
+  // sizes/colors (the server derives options from them). All optional.
   options?: ProductOption[];
+  sizes?: string[];
+  colors?: string[];
   variants: DraftVariant[];
   image?: string;
 };
