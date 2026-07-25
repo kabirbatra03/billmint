@@ -235,24 +235,43 @@ export default function AddItem() {
   const [aiText, setAiText] = useState(''); // AI tab: the free-text description
   const [aiError, setAiError] = useState<string | null>(null);
 
+  // Picked photos have failed to appear on device with nothing surfaced, so each
+  // stage is named and logged: a thrown error reports which one, and the logs
+  // separate "user cancelled" from "encoded 0 bytes" from "never rendered".
   async function pickPhoto(source: 'camera' | 'library') {
     setError(null);
-    if (source === 'camera') {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) {
-        setError('Camera permission is needed to take a product photo.');
+    let stage = 'permission';
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setError('Camera permission is needed to take a product photo.');
+          return;
+        }
+      }
+      stage = 'picker';
+      const res = await (source === 'camera'
+        ? ImagePicker.launchCameraAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 })
+        : ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 }));
+      const asset = res.assets?.[0];
+      console.log('[photo] picker', { source, canceled: res.canceled, assets: res.assets?.length ?? 0, uri: asset?.uri });
+      if (res.canceled || !asset?.uri) return;
+      // Shrink to a small square thumbnail we embed + store (keeps the row light).
+      stage = 'resize';
+      const rendered = await ImageManipulator.manipulate(asset.uri).resize({ width: 512 }).renderAsync();
+      stage = 'encode';
+      const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.6, base64: true });
+      console.log('[photo] encoded', { width: out.width, height: out.height, base64: out.base64?.length ?? 0 });
+      if (!out.base64) {
+        setError('That photo could not be read. Please try a different one.');
         return;
       }
+      setPhoto(out.base64);
+    } catch (e) {
+      const message = (e as Error)?.message ?? String(e);
+      console.log('[photo] failed', { stage, message });
+      setError(`Could not add that photo (${stage}): ${message}`);
     }
-    const res = await (source === 'camera'
-      ? ImagePicker.launchCameraAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 })
-      : ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 }));
-    const asset = res.assets?.[0];
-    if (res.canceled || !asset?.uri) return;
-    // Shrink to a small square thumbnail we embed + store (keeps the row light).
-    const rendered = await ImageManipulator.manipulate(asset.uri).resize({ width: 512 }).renderAsync();
-    const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.6, base64: true });
-    if (out.base64) setPhoto(out.base64);
   }
 
   const { data: products } = useProducts();
