@@ -26,6 +26,9 @@ export function marginLabel(costPaise: number, sellPaise: number): string {
   return `${pct >= 0 ? '+' : ''}${pct}%`;
 }
 
+/** Fallback low-stock threshold for a shop that has never set its own. */
+export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+
 export function isLowStock(qty: number, threshold: number): boolean {
   return qty <= threshold;
 }

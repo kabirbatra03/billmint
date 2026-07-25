@@ -38,6 +38,10 @@ await addColumnIfMissing('products', 'image_uri', 'image_uri text');
 // Vendor sector on the Better Auth `user` row (a business_type additionalField).
 // Added here (not via the Better Auth CLI) to keep migrations non-interactive.
 await addColumnIfMissing('user', 'business_type', 'business_type text');
+// Shop-wide low-stock defaults (Better Auth additionalFields on the user row):
+// the threshold new items start from, and whether the alert shows at all.
+await addColumnIfMissing('user', 'low_stock_threshold', 'low_stock_threshold integer');
+await addColumnIfMissing('user', 'low_stock_alerts', 'low_stock_alerts integer');
 await addColumnIfMissing('products', 'options', "options text not null default '[]'");
 await addColumnIfMissing('product_variants', 'attributes', "attributes text not null default '{}'");
 await addColumnIfMissing('product_variants', 'label', 'label text');

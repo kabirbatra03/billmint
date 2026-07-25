@@ -25,7 +25,7 @@ import { colors, gradients, radius } from '@/theme/tokens';
 import { useProducts, useAddProduct, useUpdateProduct, useDeleteProduct } from '@/hooks/use-products';
 import { useParseInventoryItem } from '@/hooks/use-ai-parse';
 import { useProfile } from '@/hooks/use-profile';
-import { rupeesToPaise } from '@/lib/format';
+import { rupeesToPaise, DEFAULT_LOW_STOCK_THRESHOLD } from '@/lib/format';
 import { diffProduct, type ProductChange } from '@/lib/product-diff';
 import { getBusinessType, COMMON_OPTION_NAMES, type BusinessTypeDef } from '@/lib/business-types';
 
@@ -213,6 +213,7 @@ export default function AddItem() {
   const [mode, setMode] = useState<'ai' | 'form'>(!editing && modeParam === 'ai' ? 'ai' : 'form');
   const { data: profile } = useProfile();
   const template: BusinessTypeDef = useMemo(() => getBusinessType(profile?.business_type), [profile?.business_type]);
+  const shopThreshold = profile?.low_stock_threshold ?? DEFAULT_LOW_STOCK_THRESHOLD;
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
@@ -226,6 +227,7 @@ export default function AddItem() {
   const [fillAll, setFillAll] = useState('');
   const [cost, setCost] = useState('');
   const [sell, setSell] = useState('');
+  const [threshold, setThreshold] = useState(''); // blank = inherit the shop default
   const [photo, setPhoto] = useState<string | null>(null); // base64 JPEG (~512px), only set when a NEW photo is picked
   const [existingImageUri, setExistingImageUri] = useState<string | null>(null); // current stored photo when editing
   const [error, setError] = useState<string | null>(null);
@@ -329,6 +331,7 @@ export default function AddItem() {
     }
     setCost(String(product.cost_paise / 100));
     setSell(String(product.sell_paise / 100));
+    setThreshold(String(product.low_stock_threshold));
     setExistingImageUri(product.image_uri);
   }, [editing, product, template]);
 
@@ -369,6 +372,8 @@ export default function AddItem() {
   const costValid = costPaise > 0;
   const stockValid = hasVariants ? variantTotal >= 1 : stock.trim().length > 0 && (parseInt(stock, 10) || 0) >= 1;
   const sellBelowCost = sellValid && costValid && sellPaise < costPaise; // soft note only — clearance is allowed
+  // Left blank (or cleared to 0) the item just follows the shop default.
+  const thresholdValue = Math.max(1, parseInt(threshold, 10) || shopThreshold);
 
   const addProduct = useAddProduct();
   const updateProduct = useUpdateProduct();
@@ -518,7 +523,7 @@ export default function AddItem() {
       unit,
       cost_paise: costPaise,
       sell_paise: defaultSell,
-      low_stock_threshold: editing ? product?.low_stock_threshold ?? 5 : 5,
+      low_stock_threshold: thresholdValue,
       variants,
       image: photo ?? undefined, // omitted on edit unless a new photo was picked → keeps existing image_uri
     };
@@ -894,6 +899,24 @@ export default function AddItem() {
                 </Text>
               ) : null}
             </View>
+          </View>
+
+          {/* Per-item low-stock threshold. Starts from the shop default set in
+              Settings; only items that sell faster or slower need their own. */}
+          <View style={{ gap: 8 }}>
+            <Label hint="when to warn you">LOW STOCK BELOW</Label>
+            <Input
+              placeholder={String(shopThreshold)}
+              value={threshold}
+              onChangeText={(t) => setThreshold(t.replace(/[^0-9]/g, ''))}
+              keyboardType="numeric"
+              icon="alert-triangle"
+            />
+            <Text variant="caption" color={colors.textTertiary}>
+              {thresholdValue === shopThreshold
+                ? `Using your shop default of ${shopThreshold}.`
+                : `This item warns at ${thresholdValue}; your shop default is ${shopThreshold}.`}
+            </Text>
           </View>
 
           <View style={{ gap: 10 }}>

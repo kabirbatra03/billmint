@@ -37,6 +37,13 @@ export const auth = betterAuth({
       // email signups (which collect shop/owner up front) skip it; Google
       // sign-ups are set false below and must finish the second step.
       profile_completed: { type: 'boolean', required: false, input: true, defaultValue: true },
+      // Shop-wide low-stock default: the threshold a new item starts with, and
+      // whether the low-stock alert shows at all. Per-item overrides live on
+      // products.low_stock_threshold; these are only the shop's defaults.
+      // 5 duplicates DEFAULT_LOW_STOCK_THRESHOLD in lib/format.ts — this file
+      // stays import-free so the Better Auth CLI can load it.
+      low_stock_threshold: { type: 'number', required: false, input: true, defaultValue: 5 },
+      low_stock_alerts: { type: 'boolean', required: false, input: true, defaultValue: true },
     },
   },
 

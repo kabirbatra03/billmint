@@ -15,6 +15,7 @@ export type ProductDraft = {
   unit: string;
   cost_paise: number;
   sell_paise: number;
+  low_stock_threshold: number;
   variants: { attributes: Record<string, string>; label?: string | null; qty: number; sell_paise?: number | null }[];
   /** Base64 photo, set only when the vendor picked a NEW one. */
   image?: string;
@@ -50,6 +51,7 @@ export function diffProduct(original: Product, draft: ProductDraft): ProductChan
   push(out, 'Unit', original.unit, draft.unit);
   push(out, 'Cost price', formatPaise(original.cost_paise), formatPaise(draft.cost_paise));
   push(out, 'Selling price', formatPaise(original.sell_paise), formatPaise(draft.sell_paise));
+  push(out, 'Low stock below', String(original.low_stock_threshold), String(draft.low_stock_threshold));
 
   // Option dimensions, by name — covers added, removed, and re-valued options.
   const oldOptions = new Map(original.options.map((o) => [o.name, o.values]));

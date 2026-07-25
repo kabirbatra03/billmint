@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -11,6 +11,8 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { colors, gradients, radius } from '@/theme/tokens';
 import { useAuth } from '@/providers/auth-provider';
 import { useProfile } from '@/hooks/use-profile';
+import { authClient } from '@/lib/auth-client';
+import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/lib/format';
 import { getBusinessType } from '@/lib/business-types';
 
 const ACCOUNT = [
@@ -28,9 +30,30 @@ export default function Settings() {
   const shopName = profile?.shop_name || 'Your Shop';
   const business = getBusinessType(profile?.business_type);
   const initial = owner.charAt(0).toUpperCase();
-  const [lowStock, setLowStock] = useState(true);
   const [invoicePaid, setInvoicePaid] = useState(true);
   const [daily, setDaily] = useState(false);
+
+  // Low-stock alerts persist on the user row. Keep a local mirror so the switch
+  // and stepper respond instantly while the session refetches behind them.
+  const [lowStock, setLowStock] = useState(profile?.low_stock_alerts ?? true);
+  const [threshold, setThreshold] = useState(profile?.low_stock_threshold ?? DEFAULT_LOW_STOCK_THRESHOLD);
+  const synced = useRef(false);
+  useEffect(() => {
+    if (synced.current || !profile) return;
+    synced.current = true;
+    setLowStock(profile.low_stock_alerts);
+    setThreshold(profile.low_stock_threshold);
+  }, [profile]);
+
+  function toggleLowStock(next: boolean) {
+    setLowStock(next);
+    void authClient.updateUser({ low_stock_alerts: next });
+  }
+  function changeThreshold(next: number) {
+    const clamped = Math.min(99, Math.max(1, next));
+    setThreshold(clamped);
+    void authClient.updateUser({ low_stock_threshold: clamped });
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.pageBg }}>
@@ -106,7 +129,18 @@ export default function Settings() {
         <View style={{ gap: 12 }}>
           <SectionLabel title="Notifications" />
           <Card padded={false} elevated style={{ overflow: 'hidden' }}>
-            <Row icon="bell" bg={colors.tintTeal} tint={colors.teal} title="Low stock alerts" sub="When items fall below min. quantity" right={<Toggle value={lowStock} onChange={setLowStock} />} />
+            <Row icon="bell" bg={colors.tintTeal} tint={colors.teal} title="Low stock alerts" sub="When items fall below min. quantity" right={<Toggle value={lowStock} onChange={toggleLowStock} />} />
+            {lowStock ? (
+              <Row
+                icon="layers"
+                bg={colors.tintAmber}
+                tint={colors.amber}
+                title="Warn me at"
+                sub={`${threshold} ${threshold === 1 ? 'item' : 'items'} left · default for new items`}
+                divider
+                right={<Stepper value={threshold} onChange={changeThreshold} />}
+              />
+            ) : null}
             <Row icon="bell" bg={colors.tintTeal} tint={colors.teal} title="Invoice paid" sub="When a payment is confirmed" divider right={<Toggle value={invoicePaid} onChange={setInvoicePaid} />} />
             <Row icon="bell" bg={colors.tintTeal} tint={colors.teal} title="Daily summary" sub="End-of-day sales report" divider right={<Toggle value={daily} onChange={setDaily} />} />
           </Card>
@@ -155,6 +189,32 @@ function Row({ icon, bg, tint, title, sub, right, divider }: { icon: string; bg:
 
 function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.teal, false: '#cbd5e1' }} thumbColor={colors.white} ios_backgroundColor="#cbd5e1" />;
+}
+
+/** −/+ control for a small whole number (the shop's low-stock threshold). */
+function Stepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <StepperButton icon="minus" onPress={() => onChange(value - 1)} disabled={value <= 1} />
+      <Text variant="bodyStrong" style={{ minWidth: 24, textAlign: 'center' }}>
+        {value}
+      </Text>
+      <StepperButton icon="plus" onPress={() => onChange(value + 1)} disabled={value >= 99} />
+    </View>
+  );
+}
+
+function StepperButton({ icon, onPress, disabled }: { icon: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: colors.tintSlate, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}
+    >
+      <Icon name={icon} size={16} color={colors.textPrimary} />
+    </Pressable>
+  );
 }
 
 function Dot({ c }: { c: string }) {
