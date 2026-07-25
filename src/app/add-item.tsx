@@ -105,14 +105,25 @@ const comboKeyFor = (attributes: Record<string, string>, active: OptionDraft[]) 
 
 const isSizeName = (name: string) => name.trim().toLowerCase().includes('size');
 
-function Label({ children, hint }: { children: string; hint?: string }) {
+/**
+ * Field label with an optional hint. The hint sits inline at the right edge on
+ * a full-width field; pass `stacked` inside a narrow (half-width) column, where
+ * there is no room beside the title and the two would otherwise collide.
+ */
+function Label({ children, hint, stacked = false }: { children: string; hint?: string; stacked?: boolean }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <Text variant="overline" style={{ letterSpacing: 0.4 }}>
+    <View
+      style={
+        stacked
+          ? { gap: 3 }
+          : { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }
+      }
+    >
+      <Text variant="overline" style={{ letterSpacing: 0.4, flexShrink: 1 }}>
         {children}
       </Text>
       {hint ? (
-        <Text variant="caption" color={colors.textTertiary} style={{ fontStyle: 'italic' }}>
+        <Text variant="caption" color={colors.textTertiary} style={{ fontStyle: 'italic', flexShrink: 1 }} numberOfLines={1}>
           {hint}
         </Text>
       ) : null}
@@ -819,7 +830,7 @@ export default function AddItem() {
 
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
             <View style={{ flex: 1, gap: 8 }}>
-              <Label hint="What you paid">COST PRICE (₹)</Label>
+              <Label stacked hint="What you paid">COST PRICE (₹)</Label>
               <Input placeholder="0" value={cost} onChangeText={(t) => setCost(t.replace(/[^0-9.]/g, ''))} keyboardType="numeric" />
               {triedSave && !costValid ? (
                 <Text variant="caption" color={colors.alertText}>
@@ -828,7 +839,7 @@ export default function AddItem() {
               ) : null}
             </View>
             <View style={{ flex: 1, gap: 8 }}>
-              <Label hint={hasVariants ? 'Default for all' : 'What you charge'}>SELLING PRICE (₹)</Label>
+              <Label stacked hint={hasVariants ? 'Default for all' : 'What you charge'}>SELLING PRICE (₹)</Label>
               <Input placeholder="0" value={sell} onChangeText={(t) => setSell(t.replace(/[^0-9.]/g, ''))} keyboardType="numeric" />
               {triedSave && !sellValid ? (
                 <Text variant="caption" color={colors.alertText}>
