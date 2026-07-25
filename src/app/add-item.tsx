@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
@@ -26,6 +26,7 @@ import { useProducts, useAddProduct, useUpdateProduct, useDeleteProduct } from '
 import { useParseInventoryItem } from '@/hooks/use-ai-parse';
 import { useProfile } from '@/hooks/use-profile';
 import { rupeesToPaise } from '@/lib/format';
+import { diffProduct, type ProductChange } from '@/lib/product-diff';
 import { getBusinessType, COMMON_OPTION_NAMES, type BusinessTypeDef } from '@/lib/business-types';
 
 // Voice input: cap each clip so payloads stay tiny (~1MB) and Gemini stays cheap.
@@ -229,6 +230,8 @@ export default function AddItem() {
   const [existingImageUri, setExistingImageUri] = useState<string | null>(null); // current stored photo when editing
   const [error, setError] = useState<string | null>(null);
   const [triedSave, setTriedSave] = useState(false); // reveal field errors only after a Save attempt
+  // Edit-mode save waiting on confirmation: what changes, and what to write.
+  const [pending, setPending] = useState<{ changes: ProductChange[]; payload: ReturnType<typeof buildPayload> } | null>(null);
   const [aiText, setAiText] = useState(''); // AI tab: the free-text description
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -469,10 +472,7 @@ export default function AddItem() {
   const saving = addProduct.isPending || updateProduct.isPending;
   const canSave = name.trim().length > 0 && sellValid && costValid && stockValid && !saving;
 
-  async function save() {
-    setTriedSave(true); // surface field-level errors on the offending inputs
-    if (!canSave) return;
-    setError(null);
+  function buildPayload() {
     const active = activeOptions(options);
     const optionsPayload = active.map((o) => ({ name: o.name.trim(), values: o.values }));
     const defaultSell = rupeesToPaise(sell);
@@ -490,7 +490,7 @@ export default function AddItem() {
         })
       : [{ attributes: {}, qty: parseInt(stock, 10) || 0 }];
     const qty = variants.reduce((s, v) => s + v.qty, 0);
-    const payload = {
+    return {
       name: name.trim(),
       code: editing ? product?.code ?? null : null,
       category: category.trim() || null,
@@ -503,6 +503,10 @@ export default function AddItem() {
       variants,
       image: photo ?? undefined, // omitted on edit unless a new photo was picked → keeps existing image_uri
     };
+  }
+
+  async function commit(payload: ReturnType<typeof buildPayload>) {
+    setPending(null);
     try {
       if (editing && id) {
         await updateProduct.mutateAsync({ id, ...payload });
@@ -513,6 +517,26 @@ export default function AddItem() {
     } catch (e) {
       setError((e as Error).message ?? 'Could not save product');
     }
+  }
+
+  // New items save straight away. Editing an existing one goes through a
+  // confirmation listing exactly which fields change — an edit can silently
+  // rewrite stock across every variant, so the vendor sees it first.
+  async function save() {
+    setTriedSave(true); // surface field-level errors on the offending inputs
+    if (!canSave) return;
+    setError(null);
+    const payload = buildPayload();
+    if (!editing || !product) {
+      await commit(payload);
+      return;
+    }
+    const changes = diffProduct(product, payload);
+    if (changes.length === 0) {
+      router.back(); // nothing edited — no write, no confirmation
+      return;
+    }
+    setPending({ changes, payload });
   }
 
   function confirmDelete() {
@@ -887,7 +911,83 @@ export default function AddItem() {
           </Pressable>
         </View>
       ) : null}
+
+      <ChangesSheet
+        pending={pending}
+        saving={saving}
+        onCancel={() => setPending(null)}
+        onConfirm={() => pending && void commit(pending.payload)}
+      />
     </View>
+  );
+}
+
+/** Bottom sheet listing every field an edit-save will change, before it writes. */
+function ChangesSheet({
+  pending,
+  saving,
+  onCancel,
+  onConfirm,
+}: {
+  pending: { changes: ProductChange[] } | null;
+  saving: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const changes = pending?.changes ?? [];
+  return (
+    <Modal visible={!!pending} transparent animationType="slide" onRequestClose={onCancel}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'flex-end' }}>
+        <Pressable style={{ flex: 1 }} onPress={onCancel} />
+        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, borderCurve: 'continuous', paddingTop: 20, paddingHorizontal: 16, paddingBottom: insets.bottom + 16, gap: 14 }}>
+          <View style={{ gap: 4 }}>
+            <Text variant="h2">Save these changes?</Text>
+            <Text variant="caption" color={colors.textSecondary}>
+              {changes.length === 1 ? '1 field changes' : `${changes.length} fields change`} on this item.
+            </Text>
+          </View>
+
+          <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: 8 }}>
+            {changes.map((c) => (
+              <View key={c.label} style={{ backgroundColor: colors.tintSlate, borderRadius: radius.md, borderCurve: 'continuous', padding: 12, gap: 6 }}>
+                <Text variant="overline" style={{ letterSpacing: 0.4 }}>
+                  {c.label.toUpperCase()}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text variant="caption" color={colors.textTertiary} style={{ flexShrink: 1, textDecorationLine: 'line-through' }}>
+                    {c.from}
+                  </Text>
+                  <Icon name="arrow-right" size={13} color={colors.textTertiary} />
+                  <Text variant="captionStrong" style={{ flexShrink: 1 }}>
+                    {c.to}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Pressable onPress={onCancel} style={{ flex: 1, height: 50, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.tintSlate, alignItems: 'center', justifyContent: 'center' }}>
+              <Text variant="bodyStrong" color={colors.textSecondary}>
+                Keep editing
+              </Text>
+            </Pressable>
+            <Pressable onPress={onConfirm} disabled={saving} style={{ flex: 1, opacity: saving ? 0.6 : 1 }}>
+              <GradientCard colors={gradients.revenue} style={{ height: 50, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
+                {saving ? (
+                  <ActivityIndicator color={colors.white} />
+                ) : (
+                  <Text variant="bodyStrong" color={colors.white}>
+                    Save
+                  </Text>
+                )}
+              </GradientCard>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
