@@ -1,12 +1,25 @@
 // Row shapes mirroring the Turso (libSQL) schema (money in integer paise).
 
-/** One size×colour combination of a product, with its own stock. */
+/** A variant dimension the vendor defined for a product, e.g.
+ *  { name: 'Size', values: ['S','M','L'] } or { name: 'Weight', values: ['1kg'] }.
+ *  A product with no options is "simple" (options: []). */
+export type ProductOption = { name: string; values: string[] };
+
+/** One variant — a combination of the product's options — with its own stock.
+ *  `attributes` maps each option name to the chosen value, e.g.
+ *  { Size: 'L', Color: 'Red' }; `{}` for a simple product. */
 export type ProductVariant = {
   id: string;
   product_id: string;
-  size: string | null;   // null when the product has no size dimension
-  color: string | null;  // null when the product has no colour dimension
+  attributes: Record<string, string>;
+  label: string | null;        // display, e.g. "L · Red"; null for a simple product
   qty: number;
+  sell_paise: number | null;   // per-variant sell override; null = inherit product default
+  cost_paise: number | null;   // per-variant cost override; null = inherit product default
+  /** @deprecated legacy clothing axes — use `attributes`. Kept during migration. */
+  size?: string | null;
+  /** @deprecated legacy clothing axes — use `attributes`. Kept during migration. */
+  color?: string | null;
 };
 
 export type Product = {
@@ -15,17 +28,20 @@ export type Product = {
   name: string;
   code: string | null;
   category: string | null;
-  sizes: string[];
-  colors: string[];
-  qty: number;           // maintained total = sum of variants' qty
+  options: ProductOption[];     // vendor-defined variant dimensions ([] = simple product)
+  qty: number;                  // maintained total = sum of variants' qty
   unit: string;
-  cost_paise: number;
-  sell_paise: number;
+  cost_paise: number;           // default cost applied to every variant (paise)
+  sell_paise: number;           // default sell price applied to every variant (paise)
   low_stock_threshold: number;
   created_at: string;
   updated_at: string;
   variants: ProductVariant[];
-  image_uri: string | null;  // small product photo (data URI) for scan + display
+  image_uri: string | null;     // small product photo (data URI) for scan + display
+  /** @deprecated legacy — use `options`. Kept during migration. */
+  sizes: string[];
+  /** @deprecated legacy — use `options`. Kept during migration. */
+  colors: string[];
 };
 
 export type Customer = {
@@ -64,11 +80,20 @@ export type InvoiceItem = {
   total_paise: number;
 };
 
-/** A variant as entered in the Add Item form (server assigns the id). */
+/** A variant as entered in the Add Item form (server assigns the id). The server
+ *  accepts either `attributes` (new) or legacy `size`/`color` and normalizes; it
+ *  derives `label` when omitted. `sell_paise`/`cost_paise` override the product
+ *  default for this variant when set. */
 export type DraftVariant = {
-  size: string | null;
-  color: string | null;
+  attributes?: Record<string, string>;
+  label?: string | null;
   qty: number;
+  sell_paise?: number | null;
+  cost_paise?: number | null;
+  /** @deprecated legacy — use `attributes`. Kept during migration. */
+  size?: string | null;
+  /** @deprecated legacy — use `attributes`. Kept during migration. */
+  color?: string | null;
 };
 
 /** Insert payloads: server fills id/user_id/timestamps. `image` is a base64 JPEG
@@ -76,8 +101,13 @@ export type DraftVariant = {
  *  as image_uri. */
 export type NewProduct = Omit<
   Product,
-  'id' | 'user_id' | 'created_at' | 'updated_at' | 'variants' | 'image_uri'
+  'id' | 'user_id' | 'created_at' | 'updated_at' | 'variants' | 'image_uri' | 'options' | 'sizes' | 'colors'
 > & {
+  // The new Add-Item form sends `options`; legacy callers may still send
+  // sizes/colors (the server derives options from them). All optional.
+  options?: ProductOption[];
+  sizes?: string[];
+  colors?: string[];
   variants: DraftVariant[];
   image?: string;
 };

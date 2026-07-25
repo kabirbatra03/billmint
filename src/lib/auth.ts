@@ -30,10 +30,20 @@ export const auth = betterAuth({
       shop_name: { type: 'string', required: true, input: true },
       owner_name: { type: 'string', required: true, input: true },
       phone: { type: 'string', required: false, input: true },
+      // Vendor's sector (see lib/business-types.ts) — seeds Add-Item defaults.
+      // Optional: existing accounts have none and fall back to "General".
+      business_type: { type: 'string', required: false, input: true },
       // Gates the app behind the profile-completion step. Defaults true, so
       // email signups (which collect shop/owner up front) skip it; Google
       // sign-ups are set false below and must finish the second step.
       profile_completed: { type: 'boolean', required: false, input: true, defaultValue: true },
+      // Shop-wide low-stock default: the threshold a new item starts with, and
+      // whether the low-stock alert shows at all. Per-item overrides live on
+      // products.low_stock_threshold; these are only the shop's defaults.
+      // 5 duplicates DEFAULT_LOW_STOCK_THRESHOLD in lib/format.ts — this file
+      // stays import-free so the Better Auth CLI can load it.
+      low_stock_threshold: { type: 'number', required: false, input: true, defaultValue: 5 },
+      low_stock_alerts: { type: 'boolean', required: false, input: true, defaultValue: true },
     },
   },
 

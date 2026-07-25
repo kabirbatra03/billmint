@@ -2,16 +2,16 @@
 import type { InStatement } from '@libsql/client';
 import { db } from '@/lib/db';
 import { withUser } from '@/lib/server-auth';
-import { mapProduct, mapVariant, updateProductEmbedding } from '../products+api';
+import { mapProduct, mapVariant, normalizeDraftVariant, updateProductEmbedding } from '../products+api';
 import type { DraftVariant, Product } from '@/types/db';
 
-// Only these columns may be patched from the client. `sizes`/`colors` are
-// JSON-encoded; `qty` is derived from variants when a variant set is sent.
+// Only these columns may be patched from the client. `options`/`sizes`/`colors`
+// are JSON-encoded; `qty` is derived from variants when a variant set is sent.
 const PATCHABLE: (keyof Product)[] = [
-  'name', 'code', 'category', 'sizes', 'colors', 'qty', 'unit',
+  'name', 'code', 'category', 'options', 'sizes', 'colors', 'qty', 'unit',
   'cost_paise', 'sell_paise', 'low_stock_threshold',
 ];
-const JSON_COLS = new Set<keyof Product>(['sizes', 'colors']);
+const JSON_COLS = new Set<keyof Product>(['options', 'sizes', 'colors']);
 
 export async function PATCH(request: Request, { id }: { id: string }) {
   return withUser(request, async (userId) => {
@@ -45,10 +45,11 @@ export async function PATCH(request: Request, { id }: { id: string }) {
     ];
     if (replaceVariants) {
       stmts.push({ sql: 'delete from product_variants where product_id = ?', args: [id] });
-      for (const v of patch.variants!) {
+      for (const draft of patch.variants!) {
+        const v = normalizeDraftVariant(draft);
         stmts.push({
-          sql: 'insert into product_variants (id, product_id, size, color, qty, created_at, updated_at) values (?,?,?,?,?,?,?)',
-          args: [crypto.randomUUID(), id, v.size ?? null, v.color ?? null, v.qty ?? 0, now, now],
+          sql: 'insert into product_variants (id, product_id, attributes, label, sell_paise, cost_paise, size, color, qty, created_at, updated_at) values (?,?,?,?,?,?,?,?,?,?,?)',
+          args: [crypto.randomUUID(), id, JSON.stringify(v.attributes), v.label, v.sell_paise, v.cost_paise, v.size, v.color, v.qty, now, now],
         });
       }
     }
@@ -68,7 +69,7 @@ export async function PATCH(request: Request, { id }: { id: string }) {
     // text field changed AND the product has no photo (a photo takes precedence).
     if (patch.image) {
       await updateProductEmbedding(id, userId, product, patch.image);
-    } else if (!product.image_uri && ['name', 'category', 'sizes', 'colors'].some((k) => k in patch)) {
+    } else if (!product.image_uri && ['name', 'category', 'options', 'sizes', 'colors'].some((k) => k in patch)) {
       await updateProductEmbedding(id, userId, product);
     }
 

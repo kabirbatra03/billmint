@@ -32,6 +32,21 @@ await addColumnIfMissing('products', 'colors', "colors text not null default '[]
 await addColumnIfMissing('invoice_items', 'variant_id', 'variant_id text');
 await addColumnIfMissing('products', 'embedding', 'embedding F32_BLOB(1024)');
 await addColumnIfMissing('products', 'image_uri', 'image_uri text');
+// Flexible-inventory model: generic options/attributes replace the fixed
+// size×color axes. Legacy sizes/colors + variants.size/color columns stay for
+// back-compat; db/backfill-options.mjs migrates existing rows into these.
+// Vendor sector on the Better Auth `user` row (a business_type additionalField).
+// Added here (not via the Better Auth CLI) to keep migrations non-interactive.
+await addColumnIfMissing('user', 'business_type', 'business_type text');
+// Shop-wide low-stock defaults (Better Auth additionalFields on the user row):
+// the threshold new items start from, and whether the alert shows at all.
+await addColumnIfMissing('user', 'low_stock_threshold', 'low_stock_threshold integer');
+await addColumnIfMissing('user', 'low_stock_alerts', 'low_stock_alerts integer');
+await addColumnIfMissing('products', 'options', "options text not null default '[]'");
+await addColumnIfMissing('product_variants', 'attributes', "attributes text not null default '{}'");
+await addColumnIfMissing('product_variants', 'label', 'label text');
+await addColumnIfMissing('product_variants', 'sell_paise', 'sell_paise integer');
+await addColumnIfMissing('product_variants', 'cost_paise', 'cost_paise integer');
 
 const { rows } = await db.execute(
   "select name from sqlite_master where type='table' order by name",

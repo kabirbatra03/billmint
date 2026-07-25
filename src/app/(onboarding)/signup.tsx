@@ -9,6 +9,8 @@ import { GoogleButton, OrDivider } from '@/components/ui/social-auth';
 import { colors, gradients, radius } from '@/theme/tokens';
 import { authClient } from '@/lib/auth-client';
 import { signInWithGoogle } from '@/lib/social-google';
+import { BusinessTypePicker } from '@/components/business-type-picker';
+import { DEFAULT_BUSINESS_TYPE, type BusinessType } from '@/lib/business-types';
 
 function TextField({
   label,
@@ -62,6 +64,7 @@ export default function Signup() {
   const [ownerName, setOwnerName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [businessType, setBusinessType] = useState<BusinessType>(DEFAULT_BUSINESS_TYPE);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +92,7 @@ export default function Signup() {
       name: ownerName.trim(),
       shop_name: shopName.trim(),
       owner_name: ownerName.trim(),
+      business_type: businessType,
     });
     setLoading(false);
     if (error) {
@@ -147,6 +151,13 @@ export default function Signup() {
                 ))}
               </View>
             ) : null}
+          </View>
+
+          <View style={{ gap: 10 }}>
+            <Text variant="overline" style={{ letterSpacing: 0.4 }}>
+              What do you sell?
+            </Text>
+            <BusinessTypePicker value={businessType} onSelect={setBusinessType} />
           </View>
 
           {error ? (

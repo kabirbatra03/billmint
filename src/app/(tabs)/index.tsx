@@ -62,7 +62,13 @@ export default function Home() {
     return { revenue, orders, avg, paid };
   }, [invoices]);
 
-  const lowStock = useMemo(() => products.filter((p) => isLowStock(p.qty, p.low_stock_threshold)), [products]);
+  // Each item warns at its own threshold (Add-Item seeds it from the shop
+  // default). Turning "Low stock alerts" off in Settings hides the banner.
+  const alertsOn = profile?.low_stock_alerts ?? true;
+  const lowStock = useMemo(
+    () => (alertsOn ? products.filter((p) => isLowStock(p.qty, p.low_stock_threshold)) : []),
+    [products, alertsOn],
+  );
   const recent = invoices.slice(0, 4);
 
   return (
