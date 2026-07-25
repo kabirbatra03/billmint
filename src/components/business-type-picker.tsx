@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { colors, radius } from '@/theme/tokens';
-import { BUSINESS_TYPES, type BusinessType } from '@/lib/business-types';
+import { SELECTABLE_BUSINESS_TYPES, type BusinessType } from '@/lib/business-types';
 
 export function BusinessTypePicker({
   value,
@@ -16,7 +16,7 @@ export function BusinessTypePicker({
 }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-      {BUSINESS_TYPES.map((b) => {
+      {SELECTABLE_BUSINESS_TYPES.map((b) => {
         const active = value === b.id;
         return (
           <Pressable

@@ -30,6 +30,10 @@ export type BusinessTypeDef = {
   units: string[];
   /** Starter category suggestions for the category picker. */
   categories: string[];
+  /** Whether this sector is offered in the picker. All sectors stay fully
+   *  defined; flip this to true to surface one. Only clothing + footwear are on
+   *  for now — the rest are built and dormant, no reverting needed to re-enable. */
+  enabled?: boolean;
 };
 
 export const DEFAULT_BUSINESS_TYPE: BusinessType = 'general';
@@ -53,6 +57,7 @@ export const BUSINESS_TYPES: BusinessTypeDef[] = [
     label: 'Clothing',
     emoji: '👕',
     tagline: 'Kurtis, shirts, sarees',
+    enabled: true,
     optionTemplates: [
       { name: 'Size', presets: ['S', 'M', 'L', 'XL', 'XXL', '3XL'] },
       { name: 'Color', presets: ['Red', 'Blue', 'Black', 'White', 'Green', 'Pink'] },
@@ -65,6 +70,7 @@ export const BUSINESS_TYPES: BusinessTypeDef[] = [
     label: 'Footwear',
     emoji: '👟',
     tagline: 'Shoes, sandals, slippers',
+    enabled: true,
     optionTemplates: [
       { name: 'Size', presets: ['5', '6', '7', '8', '9', '10', '11'] },
       { name: 'Color', presets: ['Black', 'White', 'Brown', 'Blue', 'Red'] },
@@ -133,6 +139,11 @@ export const BUSINESS_TYPES: BusinessTypeDef[] = [
     categories: [],
   },
 ];
+
+/** Sectors offered in the picker (enabled ones only). Disabled sectors stay in
+ *  BUSINESS_TYPES — defined and ready, just not shown. `general` is never a
+ *  choice; it is only the internal fallback in getBusinessType. */
+export const SELECTABLE_BUSINESS_TYPES = BUSINESS_TYPES.filter((b) => b.enabled);
 
 const BY_ID = new Map(BUSINESS_TYPES.map((b) => [b.id, b]));
 
