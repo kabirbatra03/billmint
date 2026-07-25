@@ -15,6 +15,8 @@ function mapItem(r: Record<string, unknown>): InvoiceItem {
     variant: (r.variant as string) ?? null,
     qty: Number(r.qty ?? 0),
     unit_price_paise: Number(r.unit_price_paise ?? 0),
+    gst_rate: Number(r.gst_rate ?? 0),
+    tax_paise: Number(r.tax_paise ?? 0),
     total_paise: Number(r.total_paise ?? 0),
   };
 }

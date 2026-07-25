@@ -13,6 +13,7 @@ const product = (over: Partial<Product> = {}): Product => ({
   cost_paise: 100000,
   sell_paise: 175000,
   low_stock_threshold: 5,
+  gst_rate: 5,
   created_at: '',
   updated_at: '',
   image_uri: null,
@@ -33,6 +34,7 @@ const draft = (over: Partial<ProductDraft> = {}): ProductDraft => ({
   cost_paise: 100000,
   sell_paise: 175000,
   low_stock_threshold: 5,
+  gst_rate: 5,
   variants: [
     { attributes: { Size: 'S' }, label: 'S', qty: 3, sell_paise: null },
     { attributes: { Size: 'M' }, label: 'M', qty: 4, sell_paise: 190000 },
@@ -97,6 +99,12 @@ describe('diffProduct', () => {
       }),
     );
     expect(changes).toEqual([{ label: 'Price · M', from: '₹1,900', to: 'Same as item price' }]);
+  });
+
+  it('reports a changed GST rate', () => {
+    expect(diffProduct(product(), draft({ gst_rate: 12 }))).toEqual([
+      { label: 'GST rate', from: '5%', to: '12%' },
+    ]);
   });
 
   it('reports a newly picked photo', () => {

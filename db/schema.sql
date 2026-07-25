@@ -24,6 +24,7 @@ create table if not exists products (
   cost_paise          integer not null default 0,    -- default cost for every variant (paise)
   sell_paise          integer not null default 0,    -- default sell price for every variant (paise)
   low_stock_threshold integer not null default 5,
+  gst_rate            integer not null default 0,    -- GST percent (0/5/12/18/28); tax is added ON TOP of sell_paise
   created_at          text not null,
   updated_at          text not null,
   embedding           F32_BLOB(1024),  -- Voyage multimodal vector for image scan; null until embedded
@@ -72,7 +73,8 @@ create table if not exists invoices (
   status         text not null default 'draft' check (status in ('draft','sent','paid')),
   subtotal_paise integer not null default 0,
   discount_paise integer not null default 0,
-  total_paise    integer not null default 0,
+  tax_paise      integer not null default 0,      -- GST summed across lines (prices are tax-exclusive)
+  total_paise    integer not null default 0,      -- subtotal - discount + tax
   created_at     text not null,
   updated_at     text not null
 );
@@ -87,6 +89,10 @@ create table if not exists invoice_items (
   variant          text,              -- display label snapshot, e.g. "L · Red"
   qty              integer not null default 1,
   unit_price_paise integer not null default 0,
+  -- Rate snapshotted at sale time: a later edit to the product must not restate
+  -- an issued bill. tax_paise is this line's share after any invoice discount.
+  gst_rate         integer not null default 0,
+  tax_paise        integer not null default 0,
   total_paise      integer not null default 0
 );
 create index if not exists invoice_items_invoice_idx on invoice_items (invoice_id);

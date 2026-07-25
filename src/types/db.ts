@@ -34,6 +34,7 @@ export type Product = {
   cost_paise: number;           // default cost applied to every variant (paise)
   sell_paise: number;           // default sell price applied to every variant (paise)
   low_stock_threshold: number;
+  gst_rate: number;            // GST percent added ON TOP of sell_paise at billing
   created_at: string;
   updated_at: string;
   variants: ProductVariant[];
@@ -63,7 +64,8 @@ export type Invoice = {
   status: InvoiceStatus;
   subtotal_paise: number;
   discount_paise: number;
-  total_paise: number;
+  tax_paise: number;           // GST summed across lines
+  total_paise: number;         // subtotal - discount + tax
   created_at: string;
   updated_at: string;
 };
@@ -77,6 +79,8 @@ export type InvoiceItem = {
   variant: string | null;
   qty: number;
   unit_price_paise: number;
+  gst_rate: number;            // rate snapshotted at sale time
+  tax_paise: number;           // this line's tax, after its share of any discount
   total_paise: number;
 };
 
@@ -121,4 +125,6 @@ export type DraftInvoiceItem = {
   variant?: string | null;
   qty: number;
   unit_price_paise: number;
+  /** Rate for this line; omitted means 0% (the server still recomputes tax). */
+  gst_rate?: number | null;
 };

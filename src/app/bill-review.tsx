@@ -12,6 +12,7 @@ import { colors, gradients, radius } from '@/theme/tokens';
 import { useCart } from '@/providers/cart-provider';
 import { useCreateInvoice } from '@/hooks/use-invoices';
 import { formatPaise } from '@/lib/format';
+import { computeBillTotals } from '@/lib/tax';
 import { shortInvoiceNo } from '@/lib/delivery';
 
 export default function BillReview() {
@@ -23,8 +24,10 @@ export default function BillReview() {
   const [error, setError] = useState<string | null>(null);
 
   const pct = Math.min(Math.max(parseFloat(discountPct) || 0, 0), 100);
-  const discountPaise = Math.round((subtotalPaise * pct) / 100);
-  const totalPaise = Math.max(subtotalPaise - discountPaise, 0);
+  // Discount comes off the goods first; GST is then charged per line at that
+  // line's rate. The server recomputes all of this — these are for display.
+  const totals = computeBillTotals(items, Math.round((subtotalPaise * pct) / 100));
+  const { discountPaise, taxPaise, totalPaise } = totals;
   const customerName = customer?.name ?? 'Walk-in';
 
   async function generate() {
@@ -43,6 +46,7 @@ export default function BillReview() {
           variant: i.variant,
           qty: i.qty,
           unit_price_paise: i.unit_price_paise,
+          gst_rate: i.gst_rate,
         })),
       });
       // Snapshot the sale so bill-success can render + deliver it after the cart clears.
@@ -54,6 +58,7 @@ export default function BillReview() {
         items: items.map((i) => ({ name: i.name, variant: i.variant, qty: i.qty, unit_price_paise: i.unit_price_paise })),
         subtotalPaise,
         discountPaise,
+        taxPaise,
         totalPaise,
         createdAt: new Date().toISOString(),
       });
@@ -119,6 +124,9 @@ export default function BillReview() {
               </View>
             </View>
             {discountPaise > 0 ? <Row label="You save" value={`- ${formatPaise(discountPaise)}`} /> : null}
+            {totals.byRate.map((r) => (
+              <Row key={r.rate} label={`GST ${r.rate}%`} value={`+ ${formatPaise(r.taxPaise)}`} />
+            ))}
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 14 }}>

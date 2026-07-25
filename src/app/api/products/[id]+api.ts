@@ -9,7 +9,7 @@ import type { DraftVariant, Product } from '@/types/db';
 // are JSON-encoded; `qty` is derived from variants when a variant set is sent.
 const PATCHABLE: (keyof Product)[] = [
   'name', 'code', 'category', 'options', 'sizes', 'colors', 'qty', 'unit',
-  'cost_paise', 'sell_paise', 'low_stock_threshold',
+  'cost_paise', 'sell_paise', 'low_stock_threshold', 'gst_rate',
 ];
 const JSON_COLS = new Set<keyof Product>(['options', 'sizes', 'colors']);
 

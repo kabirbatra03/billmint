@@ -13,8 +13,9 @@ import { formatPaise } from '@/lib/format';
 
 export default function Cart() {
   const insets = useSafeAreaInsets();
-  const { items, incQty, decQty, removeItem, subtotalPaise, count } = useCart();
+  const { items, incQty, decQty, removeItem, subtotalPaise, taxPaise, totalPaise, count } = useCart();
   const subtotal = formatPaise(subtotalPaise);
+  const total = formatPaise(totalPaise);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.pageBg }}>
@@ -98,14 +99,20 @@ export default function Cart() {
       {/* Checkout bar */}
       {items.length > 0 ? (
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, paddingHorizontal: 16, paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 8, gap: 10 }}>
+          {taxPaise > 0 ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text variant="caption">Subtotal + GST {formatPaise(taxPaise)}</Text>
+              <Text variant="caption">{subtotal}</Text>
+            </View>
+          ) : null}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text variant="body">{count} items</Text>
-            <Text variant="amount">{subtotal}</Text>
+            <Text variant="amount">{total}</Text>
           </View>
           <Pressable onPress={() => router.push('/customer-select')}>
             <GradientCard colors={gradients.revenue} style={{ height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' }}>
               <Text variant="bodyStrong" color={colors.white} style={{ fontSize: 16 }}>
-                Checkout · {subtotal}
+                Checkout · {total}
               </Text>
             </GradientCard>
           </Pressable>

@@ -21,6 +21,7 @@ export type Sale = {
   items: SaleLine[];
   subtotalPaise: number;
   discountPaise: number;
+  taxPaise: number;
   totalPaise: number;
   createdAt: string; // ISO
 };
@@ -62,6 +63,7 @@ export function buildInvoiceText(sale: Sale, shopName: string): string {
   lines.push('');
   lines.push(`Subtotal: ${formatPaise(sale.subtotalPaise)}`);
   if (sale.discountPaise > 0) lines.push(`Discount: -${formatPaise(sale.discountPaise)}`);
+  if (sale.taxPaise > 0) lines.push(`GST: +${formatPaise(sale.taxPaise)}`);
   lines.push(`*Total: ${formatPaise(sale.totalPaise)}*`);
   lines.push('');
   lines.push('Thank you for your business! 🙏');
@@ -87,6 +89,10 @@ export function buildInvoiceHtml(sale: Sale, shopName: string): string {
   const discountRow =
     sale.discountPaise > 0
       ? `<tr><td>Discount</td><td style="text-align:right;color:#059669">- ${formatPaise(sale.discountPaise)}</td></tr>`
+      : '';
+  const taxRow =
+    sale.taxPaise > 0
+      ? `<tr><td>GST</td><td style="text-align:right">+ ${formatPaise(sale.taxPaise)}</td></tr>`
       : '';
   return `<!DOCTYPE html><html><head><meta charset="utf-8" />
     <style>
@@ -117,6 +123,7 @@ export function buildInvoiceHtml(sale: Sale, shopName: string): string {
     <div class="totals"><table>
       <tr><td>Subtotal</td><td style="text-align:right">${formatPaise(sale.subtotalPaise)}</td></tr>
       ${discountRow}
+      ${taxRow}
       <tr class="grand"><td>Total</td><td class="amt" style="text-align:right">${formatPaise(sale.totalPaise)}</td></tr>
     </table></div>
     <div class="foot">Thank you for your business!</div>

@@ -59,6 +59,7 @@ export default function VariantSelect() {
       name: product!.name,
       variant: variantLabel(selected),
       unit_price_paise: variantSellPaise(product!, selected),
+      gst_rate: product!.gst_rate,
       qty,
       image_uri: product!.image_uri,
     });

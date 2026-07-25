@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { Sale } from '@/lib/delivery';
+import { computeBillTotals } from '@/lib/tax';
 
 export type CartItem = {
   key: string; // stable line id (product+variant)
@@ -10,6 +11,7 @@ export type CartItem = {
   variant: string | null;
   qty: number;
   unit_price_paise: number;
+  gst_rate: number; // the product's GST percent, snapshotted when added
 };
 
 export type CartCustomer = { id: string | null; name: string; phone?: string | null };
@@ -26,6 +28,10 @@ type CartState = {
   completeSale: (sale: Sale) => void; // record the finished sale, then empty the cart
   lastSale: Sale | null; // the most recent generated invoice, for the success/delivery screen
   subtotalPaise: number;
+  /** GST on the undiscounted cart — bill review recomputes it against the discount. */
+  taxPaise: number;
+  /** subtotal + tax (no discount; that is entered at bill review). */
+  totalPaise: number;
   count: number;
 };
 
@@ -68,7 +74,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCustomer(null);
   }
 
-  const subtotalPaise = useMemo(() => items.reduce((s, i) => s + i.qty * i.unit_price_paise, 0), [items]);
+  const totals = useMemo(() => computeBillTotals(items), [items]);
+  const { subtotalPaise, taxPaise, totalPaise } = totals;
   const count = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
 
   const value: CartState = {
@@ -83,6 +90,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     completeSale,
     lastSale,
     subtotalPaise,
+    taxPaise,
+    totalPaise,
     count,
   };
 

@@ -48,6 +48,14 @@ await addColumnIfMissing('product_variants', 'label', 'label text');
 await addColumnIfMissing('product_variants', 'sell_paise', 'sell_paise integer');
 await addColumnIfMissing('product_variants', 'cost_paise', 'cost_paise integer');
 
+// GST: a per-product rate, added on top of the listed price at billing time.
+// invoice_items snapshot the rate + their tax share so a later product edit
+// can't restate an issued bill.
+await addColumnIfMissing('products', 'gst_rate', 'gst_rate integer not null default 0');
+await addColumnIfMissing('invoices', 'tax_paise', 'tax_paise integer not null default 0');
+await addColumnIfMissing('invoice_items', 'gst_rate', 'gst_rate integer not null default 0');
+await addColumnIfMissing('invoice_items', 'tax_paise', 'tax_paise integer not null default 0');
+
 const { rows } = await db.execute(
   "select name from sqlite_master where type='table' order by name",
 );
