@@ -59,7 +59,7 @@ export const BUSINESS_TYPES: BusinessTypeDef[] = [
     tagline: 'Kurtis, shirts, sarees',
     enabled: true,
     optionTemplates: [
-      { name: 'Size', presets: ['S', 'M', 'L', 'XL', 'XXL', '3XL'] },
+      { name: 'Size', presets: ['S', 'M', 'L', 'XL', 'XXL', '3XL', 'Free Size'] },
       { name: 'Color', presets: ['Red', 'Blue', 'Black', 'White', 'Green', 'Pink'] },
     ],
     units: ['pcs'],
@@ -72,7 +72,7 @@ export const BUSINESS_TYPES: BusinessTypeDef[] = [
     tagline: 'Shoes, sandals, slippers',
     enabled: true,
     optionTemplates: [
-      { name: 'Size', presets: ['5', '6', '7', '8', '9', '10', '11'] },
+      { name: 'Size', presets: ['5', '6', '7', '8', '9', '10', '11', 'Free Size'] },
       { name: 'Color', presets: ['Black', 'White', 'Brown', 'Blue', 'Red'] },
     ],
     units: ['pair', 'pcs'],
