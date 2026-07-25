@@ -77,6 +77,7 @@ export default function InvoiceDetailScreen() {
     items: invoice.items.map((it) => ({ name: it.name, variant: it.variant, qty: it.qty, unit_price_paise: it.unit_price_paise })),
     subtotalPaise: invoice.subtotal_paise,
     discountPaise: invoice.discount_paise,
+    taxPaise: invoice.tax_paise,
     totalPaise: invoice.total_paise,
     createdAt: invoice.created_at,
   };
@@ -133,6 +134,7 @@ export default function InvoiceDetailScreen() {
           <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 14 }}>
             <Row label="Subtotal" value={formatPaise(invoice.subtotal_paise)} />
             {invoice.discount_paise > 0 ? <Row label="Discount" value={`- ${formatPaise(invoice.discount_paise)}`} /> : null}
+            {invoice.tax_paise > 0 ? <Row label="GST" value={`+ ${formatPaise(invoice.tax_paise)}`} /> : null}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 14 }}>
             <Text variant="h2">Total</Text>

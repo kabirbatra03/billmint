@@ -141,6 +141,7 @@ function ProductCard({ product: p }: { product: Product }) {
       name: p.name,
       variant: null,
       unit_price_paise: variantSellPaise(p, variant),
+      gst_rate: p.gst_rate,
       image_uri: p.image_uri,
     });
   }

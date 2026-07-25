@@ -72,6 +72,7 @@ export function mapProduct(r: Record<string, unknown>, variants: ProductVariant[
     cost_paise: Number(r.cost_paise ?? 0),
     sell_paise: Number(r.sell_paise ?? 0),
     low_stock_threshold: Number(r.low_stock_threshold ?? 5),
+    gst_rate: Number(r.gst_rate ?? 0),
     created_at: r.created_at as string,
     updated_at: r.updated_at as string,
     variants,
@@ -179,8 +180,8 @@ export async function POST(request: Request) {
     const stmts: InStatement[] = [
       {
         sql: `insert into products
-          (id, user_id, name, code, category, options, sizes, colors, qty, unit, cost_paise, sell_paise, low_stock_threshold, created_at, updated_at)
-          values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          (id, user_id, name, code, category, options, sizes, colors, qty, unit, cost_paise, sell_paise, low_stock_threshold, gst_rate, created_at, updated_at)
+          values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         args: [
           id,
           userId,
@@ -196,6 +197,7 @@ export async function POST(request: Request) {
           input.cost_paise ?? 0,
           input.sell_paise ?? 0,
           input.low_stock_threshold ?? 5,
+          input.gst_rate ?? 0,
           now,
           now,
         ],

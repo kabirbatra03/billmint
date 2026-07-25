@@ -26,6 +26,7 @@ import { useProducts, useAddProduct, useUpdateProduct, useDeleteProduct } from '
 import { useParseInventoryItem } from '@/hooks/use-ai-parse';
 import { useProfile } from '@/hooks/use-profile';
 import { rupeesToPaise, DEFAULT_LOW_STOCK_THRESHOLD } from '@/lib/format';
+import { GST_RATES, formatGstRate, parseGstRate } from '@/lib/tax';
 import { diffProduct, type ProductChange } from '@/lib/product-diff';
 import { getBusinessType, COMMON_OPTION_NAMES, type BusinessTypeDef } from '@/lib/business-types';
 
@@ -64,7 +65,7 @@ function fmtClock(secs: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const GST = ['0%', '5%', '12%', '18%', '28%'];
+const GST = GST_RATES.map(formatGstRate);
 
 let _uid = 0;
 const uid = () => `o${++_uid}`;
@@ -332,6 +333,7 @@ export default function AddItem() {
     setCost(String(product.cost_paise / 100));
     setSell(String(product.sell_paise / 100));
     setThreshold(String(product.low_stock_threshold));
+    setGst(formatGstRate(product.gst_rate));
     setExistingImageUri(product.image_uri);
   }, [editing, product, template]);
 
@@ -524,6 +526,7 @@ export default function AddItem() {
       cost_paise: costPaise,
       sell_paise: defaultSell,
       low_stock_threshold: thresholdValue,
+      gst_rate: parseGstRate(gst),
       variants,
       image: photo ?? undefined, // omitted on edit unless a new photo was picked → keeps existing image_uri
     };
