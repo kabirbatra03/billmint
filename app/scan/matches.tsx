@@ -1,0 +1,154 @@
+import { useState } from 'react';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { View, Text, Pressable, ScrollView } from 'react-native';
+import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
+import { Header } from '@/components/ui/Header';
+import { Input } from '@/components/ui/Input';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Search } from '@/components/ui/icons';
+import { products, formatCurrency, calculateMargin } from '@/constants/mockData';
+
+const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'];
+
+export default function MatchesScreen() {
+  const router = useRouter();
+  const { barcode } = useLocalSearchParams<{ barcode?: string }>();
+  const [query, setQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState<string | null>(null);
+
+  const isBarcode = Boolean(barcode);
+  const matchedProduct = isBarcode ? products[0] : null;
+
+  const filteredProducts = isBarcode
+    ? matchedProduct
+      ? [matchedProduct]
+      : []
+    : products.filter((p) => {
+        const matchesQuery =
+          query.trim() === '' ||
+          p.name.toLowerCase().includes(query.toLowerCase()) ||
+          p.sku.toLowerCase().includes(query.toLowerCase());
+        const matchesFilter = !activeFilter || p.category === activeFilter;
+        return matchesQuery && matchesFilter;
+      });
+
+  function handleSelect(productId: string) {
+    router.push(`/product/${productId}?mode=scan`);
+  }
+
+  return (
+    <ScreenWrapper className="bg-background">
+      <Header
+        title={isBarcode ? 'Barcode Matched' : '6 Matches Found'}
+        right={
+          isBarcode ? (
+            <Badge variant="success">Barcode</Badge>
+          ) : undefined
+        }
+      />
+
+      <View className="px-4 pt-4 gap-4">
+        <Input
+          placeholder="Search by name or SKU..."
+          value={query}
+          onChangeText={setQuery}
+          leftIcon={<Search size={18} color="#94a3b8" />}
+        />
+
+        {!isBarcode && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+            <View className="flex-row gap-2 pb-1">
+              {filters.map((filter) => {
+                const active = activeFilter === filter;
+                return (
+                  <Pressable
+                    key={filter}
+                    onPress={() => setActiveFilter(active ? null : filter)}
+                    className={`px-4 py-2 rounded-full border ${
+                      active ? 'bg-primary border-primary' : 'bg-card border-border'
+                    }`}
+                  >
+                    <Text className={`text-sm font-medium ${active ? 'text-primary-foreground' : 'text-foreground'}`}>
+                      {filter}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+        )}
+
+        {!isBarcode && (
+          <View className="flex-row items-start gap-3 bg-primary-light rounded-xl p-4">
+            <Text className="text-xl">✨</Text>
+            <View className="flex-1">
+              <Text className="text-foreground font-semibold">AI identified 6 potential matches.</Text>
+              <Text className="text-muted-foreground text-sm mt-0.5">
+                Correct the match by selecting the right item.
+              </Text>
+            </View>
+          </View>
+        )}
+
+        <View className="gap-3 pb-4">
+          {filteredProducts.map((product) => (
+            <Pressable
+              key={product.id}
+              onPress={() => handleSelect(product.id)}
+              className="bg-card border border-border rounded-2xl p-4 active:opacity-90"
+            >
+              <View className="flex-row gap-4">
+                <View className="w-20 h-20 bg-muted rounded-xl items-center justify-center">
+                  <Text className="text-4xl">{product.imageEmoji}</Text>
+                </View>
+
+                <View className="flex-1 gap-1">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-foreground font-semibold text-base flex-1" numberOfLines={1}>
+                      {product.name}
+                    </Text>
+                    {isBarcode && (
+                      <Badge variant="success" className="ml-2">
+                        Barcode Match
+                      </Badge>
+                    )}
+                  </View>
+
+                  <Text className="text-muted-foreground text-sm">{product.sku}</Text>
+
+                  <View className="flex-row items-center gap-2 mt-1">
+                    <Badge variant="secondary">{product.category}</Badge>
+                    <Text className="text-xs text-muted-foreground">
+                      Margin {calculateMargin(product.costPrice, product.sellingPrice)}%
+                    </Text>
+                  </View>
+
+                  <View className="flex-row items-center justify-between mt-2">
+                    <View className="flex-row items-baseline gap-2">
+                      <Text className="text-foreground font-semibold">{formatCurrency(product.sellingPrice)}</Text>
+                      <Text className="text-muted-foreground text-xs line-through">
+                        {formatCurrency(product.costPrice)}
+                      </Text>
+                    </View>
+
+                    <Pressable
+                      onPress={() => handleSelect(product.id)}
+                      className={`rounded-full items-center justify-center ${
+                        isBarcode ? 'px-5 py-2.5 bg-primary' : 'px-4 py-2 border border-primary bg-primary-light'
+                      }`}
+                    >
+                      <Text className={`text-sm font-semibold ${isBarcode ? 'text-primary-foreground' : 'text-primary'}`}>
+                        {isBarcode ? 'Add' : '+ Size'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </ScreenWrapper>
+  );
+}
