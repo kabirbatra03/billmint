@@ -1,0 +1,50 @@
+import { useRouter } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { Header } from '@/components/ui/Header';
+import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
+import { formatCurrency } from '@/constants/catalog';
+import { useInvoices } from '@/lib/merchant-data';
+
+export default function InvoicesScreen() {
+  const router = useRouter();
+  const { data: invoices, error, loading } = useInvoices();
+
+  return (
+    <ScreenWrapper className="bg-background">
+      <Header title="Invoices & Bills" />
+      <View className="gap-3 px-4 py-4">
+        {!invoices?.length && (
+          <Text className="text-center text-muted-foreground py-6">
+            {error ?? (loading ? 'Loading invoices…' : 'No invoices yet.')}
+          </Text>
+        )}
+        {invoices?.map((invoice) => (
+          <Pressable key={invoice.id} onPress={() => router.push({
+            pathname: '/invoice/success',
+            params: { id: invoice.id, source: 'history' },
+          })}>
+            <Card className="flex-row items-center justify-between gap-4">
+              <View className="flex-1 gap-1">
+                <Text className="font-semibold text-foreground">{invoice.invoiceNumber}</Text>
+                <Text className="text-sm text-muted-foreground" numberOfLines={1}>
+                  {invoice.customer?.name ?? 'Walk-in customer'}
+                </Text>
+                <Text className="text-xs text-muted-foreground">
+                  {new Date(invoice.issueDate).toLocaleDateString('en-IN')}
+                </Text>
+              </View>
+              <View className="items-end gap-1">
+                <Text className="font-bold text-foreground">{formatCurrency(invoice.total)}</Text>
+                <Badge variant={invoice.status === 'paid' ? 'success' : 'primary'} className="capitalize">
+                  {invoice.status}
+                </Badge>
+              </View>
+            </Card>
+          </Pressable>
+        ))}
+      </View>
+    </ScreenWrapper>
+  );
+}

@@ -204,6 +204,9 @@ export default function HomeScreen() {
             <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.6px]">
               Recent Invoices
             </Text>
+            <Pressable onPress={() => router.push('/invoices')}>
+              <Text className="text-primary text-sm font-semibold">See all</Text>
+            </Pressable>
           </View>
 
           <Card className="p-0 overflow-hidden">

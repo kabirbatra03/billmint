@@ -10,7 +10,7 @@ import { useInvoice } from '@/lib/merchant-data';
 
 export default function InvoiceSuccessScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, source } = useLocalSearchParams<{ id?: string; source?: string }>();
   const { data: invoice, error, loading } = useInvoice(id);
 
   function handleBackHome() {
@@ -19,7 +19,7 @@ export default function InvoiceSuccessScreen() {
 
   return (
     <ScreenWrapper className="bg-background">
-      <Header title="Saved Invoice" onBack={handleBackHome} />
+      <Header title="Saved Invoice" onBack={source === 'history' ? undefined : handleBackHome} />
 
       <View className="px-4 py-6 gap-4">
         {invoice ? (

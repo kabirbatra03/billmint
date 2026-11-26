@@ -34,6 +34,7 @@ export default function RootLayout() {
             </Stack.Protected>
             <Stack.Protected guard={signedIn}>
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="invoices" />
               <Stack.Screen
                 name="scan"
                 options={{ presentation: 'fullScreenModal', headerShown: false }}
