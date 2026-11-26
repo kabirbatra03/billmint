@@ -24,6 +24,11 @@ const categoryPatterns: [ProductCategory, RegExp][] = [
 
 const amount = String.raw`(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)(?!\d|[.,]\d)`;
 const currency = String.raw`(?:₹|rs\.?\s*)`;
+const priceLabel = String.raw`cost(?:\s+price)?|selling\s+price|selling|sell|mrp|price`;
+const labelledPrice = new RegExp([
+  String.raw`\b(${priceLabel})\b(?:\s+(?:at|of|for))?\s*[:=]?\s*(?:${currency})?\s*${amount}(?:\s+each\b)?`,
+  String.raw`(?:\bat\s+)?${currency}\s*${amount}\s*(${priceLabel})\b`,
+].join('|'), 'i');
 const size = String.raw`(?:XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|free\s+size)\b`;
 const sizeEntry = String.raw`${size}(?:\s*[:=]\s*(\d+)\b)?`;
 
@@ -44,17 +49,22 @@ export function parseInventoryDescription(input: string): InventoryDescription |
     if (found) rest = rest.slice(0, found.index) + ' ; ' + rest.slice(found.index + found[0].length);
     return found;
   };
-  const takePrice = (label: string, suffix = label) => priceValue(
-    take(new RegExp(String.raw`\b(?:${label})\s*[:=]?\s*(?:${currency})?\s*${amount}(?:\s+each\b)?`, 'i'))?.[1] ??
-    take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}\s*(?:${suffix})\b`, 'i'))?.[1],
-  );
-
   const sku = take(/\bsku\s*[:=#]?\s*([a-z0-9][a-z0-9._/-]*[a-z0-9]|[a-z0-9])\b/i)?.[1];
   const explicitCategory = take(/\bcategory\s*[:=]?\s*(kurtis?|sarees?|saris?|sets?|dupattas?|shirts?|other)\b/i)?.[1];
-  const costPrice = takePrice(String.raw`cost(?:\s+price)?(?:\s+(?:at|of))?`);
-  const mrp = takePrice('mrp');
-  const sellingPrice = takePrice(String.raw`(?:selling\s+price|selling|sell)(?:\s+(?:at|for))?`) ??
-    takePrice('price') ?? priceValue(take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}(?:\s+each\b)?`, 'i'))?.[1]);
+  let costPrice: number | undefined;
+  let mrp: number | undefined;
+  let sellingPrice: number | undefined;
+  let genericPrice: number | undefined;
+  for (let match = take(labelledPrice); match; match = take(labelledPrice)) {
+    const [, prefix, afterLabel, beforeLabel, suffix] = match;
+    const label = (prefix ?? suffix).toLowerCase();
+    const price = priceValue(afterLabel ?? beforeLabel);
+    if (label.startsWith('cost')) costPrice ??= price;
+    else if (label === 'mrp') mrp ??= price;
+    else if (label === 'price') genericPrice ??= price;
+    else sellingPrice ??= price;
+  }
+  sellingPrice ??= genericPrice ?? priceValue(take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}(?:\s+each\b)?`, 'i'))?.[1]);
 
   const sizeText = take(new RegExp(String.raw`\b(?:in\s+)?sizes?\b\s*[:=]?\s*(${sizeEntry}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*/\s*|\s+)${sizeEntry})*)`, 'i'))?.[1];
   take(/\b(?:in\s+)?all\s+sizes\b/i);
