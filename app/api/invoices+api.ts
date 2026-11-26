@@ -106,7 +106,7 @@ export async function POST(request: Request) {
           unitPrice: row.variant.price,
           total: roundMoney(row.variant.price * item.quantity),
           taxRate: productGstRate(row.product.metadata?.gstRate),
-          metadata: { size: metadata.size ?? row.variant.name },
+          metadata: { size: metadata.size ?? row.variant.name, hsn: row.product.metadata?.hsn },
         });
       }
 

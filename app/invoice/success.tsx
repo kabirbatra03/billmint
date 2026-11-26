@@ -1,5 +1,6 @@
 import { View, Text } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { InvoiceShare } from '@/components/InvoiceShare';
 import { InvoiceStatusBadge } from '@/components/InvoiceStatusBadge';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
@@ -12,7 +13,7 @@ import { useInvoice } from '@/lib/merchant-data';
 export default function InvoiceSuccessScreen() {
   const router = useRouter();
   const { id, source } = useLocalSearchParams<{ id?: string; source?: string }>();
-  const { data: invoice, error, loading } = useInvoice(id);
+  const { data: invoice, error, loading, refresh } = useInvoice(id);
 
   function handleBackHome() {
     router.dismissTo('/(tabs)');
@@ -73,6 +74,7 @@ export default function InvoiceSuccessScreen() {
                 <Text className="text-primary text-xl font-bold">{formatCurrency(invoice.total)}</Text>
               </View>
             </Card>
+            <InvoiceShare key={invoice.id} invoice={invoice} onSent={refresh} />
           </>
         ) : (
           <Text className="text-muted-foreground text-center">

@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { Platform, Text } from 'react-native';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { api } from '@/lib/api';
+import { useSession } from '@/lib/auth';
+import { invoiceDocument } from '@/lib/invoice-document';
+import type { InvoiceData } from '@/lib/merchant-data';
+import { shareInvoice } from '@/lib/share-invoice';
+
+export function InvoiceShare({ invoice, onSent }: { invoice: InvoiceData; onSent: () => void }) {
+  const { data: session } = useSession();
+  const [pending, setPending] = useState<'share' | 'sent'>();
+  const [offered, setOffered] = useState(false);
+  const [error, setError] = useState<string>();
+  const web = Platform.OS === 'web';
+
+  async function handleShare() {
+    setPending('share');
+    setError(undefined);
+    setOffered(false);
+    try {
+      await shareInvoice(invoiceDocument(invoice, session?.user.name), invoice.invoiceNumber);
+      setOffered(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open invoice sharing.');
+    } finally {
+      setPending(undefined);
+    }
+  }
+
+  async function handleMarkSent() {
+    setPending('sent');
+    setError(undefined);
+    try {
+      await api(`/api/invoices/${encodeURIComponent(invoice.id)}`, { method: 'PATCH' });
+      onSent();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not mark the invoice as sent.');
+    } finally {
+      setPending(undefined);
+    }
+  }
+
+  return (
+    <Card className="gap-3">
+      <Text className="font-semibold text-foreground">Send to customer</Text>
+      <Text className="text-sm text-muted-foreground">
+        {web
+          ? 'Choose Save as PDF in the print dialog, then attach the file in WhatsApp or another app.'
+          : 'Choose WhatsApp or another app from your phone’s share sheet to send the PDF.'}
+      </Text>
+      <Button onPress={handleShare} loading={pending === 'share'} disabled={pending === 'sent'}>
+        {web ? 'Print / Save as PDF' : 'Share invoice PDF'}
+      </Button>
+      {offered && invoice.status === 'unsent' && (
+        <>
+          <Text className="text-sm text-muted-foreground">
+            Already shared the PDF with your customer? Confirm to update the invoice status.
+          </Text>
+          <Button onPress={handleMarkSent} variant="outline" loading={pending === 'sent'}>Mark as sent</Button>
+        </>
+      )}
+      {error && <Text accessibilityRole="alert" className="text-sm text-destructive">{error}</Text>}
+    </Card>
+  );
+}
