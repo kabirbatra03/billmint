@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/Input';
 import { Search, Plus, Warning, ChevronRight } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { calculateMargin, categories, formatCurrency, type Category } from '@/constants/catalog';
-import { catalogSummary } from '@/lib/catalog';
+import { catalogSummary, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
 
 function SummaryPill({
@@ -179,12 +179,14 @@ export default function StockScreen() {
                         {product.sku} · {product.category} · {product.sizes.length} sizes
                       </Text>
                       <View className="flex-row flex-wrap gap-1 mt-1">
-                        {product.sizes.slice(0, 6).map((size) => (
+                        {product.variants.map((variant) => (
                           <View
-                            key={size}
+                            key={variant.id}
                             className="px-2 py-0.5 rounded bg-primary-light"
                           >
-                            <Text className="text-xs font-semibold text-primary">{size}</Text>
+                            <Text className="text-xs font-semibold text-primary">
+                              {variant.name}: {variantStock(variant)}
+                            </Text>
                           </View>
                         ))}
                       </View>

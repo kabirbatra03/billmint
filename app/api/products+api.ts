@@ -26,24 +26,30 @@ export async function POST(request: Request) {
     if (user instanceof Response) return user;
 
     const {
-      name, sku, category, costPrice = 0, sellingPrice = 0, stockQty = 0,
-      sizes = [], imageEmoji, metadata,
+      name, sku, category, costPrice = 0, sellingPrice = 0, variants, imageEmoji, metadata,
     } = await readBody(request);
 
     if (typeof name !== 'string' || !name.trim() || typeof sku !== 'string' || !sku.trim()) {
       return apiError('Product name and SKU are required.');
     }
-    if (!isNonNegativeNumber(costPrice) || !isNonNegativeNumber(sellingPrice) ||
-      !isNonNegativeNumber(stockQty) || !Number.isSafeInteger(stockQty)) {
-      return apiError('Enter valid prices and a whole-number stock quantity.');
+    if (!isNonNegativeNumber(costPrice) || !isNonNegativeNumber(sellingPrice)) {
+      return apiError('Enter valid prices.');
     }
-    if (!Array.isArray(sizes) || sizes.some((size) => typeof size !== 'string' || !size.trim())) {
-      return apiError('Enter valid sizes.');
+    if (!Array.isArray(variants) || !variants.length) {
+      return apiError('Enter at least one variant.');
     }
 
     const cleanSku = sku.trim();
-    const variantNames = [...new Set(sizes.map((size: string) => size.trim()))];
-    if (!variantNames.length) variantNames.push('Default');
+    const quantities = new Map<string, number>();
+    for (const variant of variants) {
+      if (!isRecord(variant) || typeof variant.name !== 'string' || !variant.name.trim() ||
+        !isNonNegativeNumber(variant.stockQty) || !Number.isSafeInteger(variant.stockQty)) {
+        return apiError('Enter valid variants and whole-number stock quantities.');
+      }
+      const size = variant.name.trim();
+      if (quantities.has(size)) return apiError('Variant names must be unique.');
+      quantities.set(size, variant.stockQty);
+    }
 
     const productId = nanoid();
     const created = db.transaction((tx) => {
@@ -64,7 +70,7 @@ export async function POST(request: Request) {
           ...(typeof category === 'string' ? { category } : {}),
         },
       }).run();
-      tx.insert(productVariants).values(variantNames.map((size, index) => ({
+      tx.insert(productVariants).values([...quantities].map(([size, stockQty]) => ({
         id: nanoid(),
         productId,
         name: size,
@@ -73,8 +79,7 @@ export async function POST(request: Request) {
         cost: costPrice,
         metadata: {
           size,
-          stockQty: Math.floor(stockQty / variantNames.length) +
-            (index < stockQty % variantNames.length ? 1 : 0),
+          stockQty,
         },
       }))).run();
       return true;
