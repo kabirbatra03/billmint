@@ -28,7 +28,7 @@ const stockUnit = String.raw`(?:pcs|pieces|units|nos)\b|qty\b(?!\s*[:=]?\s*\d)`;
 const perSizeCount = String.raw`(?:each(?:[-\s]+size)?|per[-\s]+size)\b`;
 const stockAmount = String.raw`(\d+(?:,\d{2,3})*)(?!\d|[.,]\d)`;
 const barePriceAmount = String.raw`${amount}(?!\s*(?:${stockUnit}|(?:each|per)[-\s]+size\b))`;
-const currencyPrice = String.raw`${currency}\s*${amount}(?:\s+${perSizeCount})?`;
+const currencyPrice = String.raw`${currency}\s*${amount}(?:\s+each\b(?![-\s]+sizes?\b))?`;
 const priceLabel = String.raw`cost(?:\s+price)?|selling\s+price|selling|sell|mrp|price`;
 const purchasePriceLabel = String.raw`(?:bought|purchased?)\s+at`;
 const prefixPrice = new RegExp(String.raw`\b(${priceLabel}|${purchasePriceLabel})\b(?:\s+(?:at|of|for))?\s*([-:=])?\s*(?:${currencyPrice}|${barePriceAmount}(?:\s+each\b)?)`, 'gi');
@@ -119,7 +119,7 @@ export function parseInventoryDescription(input: string): InventoryDescription |
   }
   sellingPrice ??= genericPrice ?? unlabelledPrice;
 
-  const sizeText = take(new RegExp(String.raw`\b(?:in\s+)?sizes?\b\s*[:=]?\s*(${sizeEntry}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*/\s*|\s+)${sizeEntry})*)`, 'i'))?.[1];
+  const sizeText = take(new RegExp(String.raw`(?:;\s*(?:each|per)[-\s]+|\b(?:in\s+)?)sizes?\b\s*[:=]?\s*(${sizeEntry}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*/\s*|\s+)${sizeEntry})*)`, 'i'))?.[1];
   take(/\b(?:in\s+)?all\s+sizes\b/i);
   const sizes = new Map<string, number | undefined>();
   for (const match of sizeText?.matchAll(new RegExp(String.raw`(${size})(?:\s*[:=]\s*(\d+)\b)?`, 'gi')) ?? []) {
@@ -134,7 +134,8 @@ export function parseInventoryDescription(input: string): InventoryDescription |
   const countedQuantity = stockValue(counted?.[1] ?? leading?.[1]);
   const perSize = counted?.[2] || counted?.[3] ? countedQuantity : undefined;
   const quantity = perSize !== undefined && sizes.size > 0 ? undefined : countedQuantity;
-  const name = rest.replace(/\s*[,;]+\s*/g, ' ').trim().replace(/\.$/, '').trimEnd().replace(/\s+/g, ' ');
+  const name = rest.replace(/;\s*(?:each|per)[-\s]+sizes?\b/gi, ';')
+    .replace(/\s*[,;]+\s*/g, ' ').trim().replace(/\.$/, '').trimEnd().replace(/\s+/g, ' ');
   if (!/[a-z0-9]/i.test(name)) return null;
   const category = categoryPatterns.find(([, pattern]) => pattern.test(explicitCategory ?? name))?.[0];
 
