@@ -45,17 +45,16 @@ export function parseInventoryDescription(input: string): InventoryDescription |
     return found;
   };
   const takePrice = (label: string, suffix = label) => priceValue(
-    take(new RegExp(String.raw`\b(?:${label})\s*[:=]?\s*(?:${currency})?\s*${amount}`, 'i'))?.[1] ??
+    take(new RegExp(String.raw`\b(?:${label})\s*[:=]?\s*(?:${currency})?\s*${amount}(?:\s+each\b)?`, 'i'))?.[1] ??
     take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}\s*(?:${suffix})\b`, 'i'))?.[1],
   );
 
   const sku = take(/\bsku\s*[:=#]?\s*([a-z0-9][a-z0-9._/-]*[a-z0-9]|[a-z0-9])\b/i)?.[1];
   const explicitCategory = take(/\bcategory\s*[:=]?\s*(kurtis?|sarees?|saris?|sets?|dupattas?|shirts?|other)\b/i)?.[1];
-  const costPrice = takePrice(String.raw`cost(?:\s+price)?(?:\s+(?:at|of))?`) ??
-    priceValue(take(new RegExp(String.raw`\bat\s+${currency}\s*${amount}\s+each\b`, 'i'))?.[1]);
+  const costPrice = takePrice(String.raw`cost(?:\s+price)?(?:\s+(?:at|of))?`);
   const mrp = takePrice('mrp');
   const sellingPrice = takePrice(String.raw`(?:selling\s+price|selling|sell)(?:\s+(?:at|for))?`) ??
-    takePrice('price') ?? priceValue(take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}`, 'i'))?.[1]);
+    takePrice('price') ?? priceValue(take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}(?:\s+each\b)?`, 'i'))?.[1]);
 
   const sizeText = take(new RegExp(String.raw`\b(?:in\s+)?sizes?\b\s*[:=]?\s*(${sizeEntry}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*/\s*|\s+)${sizeEntry})*)`, 'i'))?.[1];
   take(/\b(?:in\s+)?all\s+sizes\b/i);
