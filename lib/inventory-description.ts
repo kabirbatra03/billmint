@@ -31,7 +31,7 @@ const barePriceAmount = String.raw`${amount}(?!\s*(?:${stockUnit}|(?:each|per)[-
 const currencyPrice = String.raw`${currency}\s*${amount}(?:\s+${perSizeCount})?`;
 const priceLabel = String.raw`cost(?:\s+price)?|selling\s+price|selling|sell|mrp|price`;
 const purchasePriceLabel = String.raw`(?:bought|purchased?)\s+at`;
-const prefixPrice = new RegExp(String.raw`\b(${priceLabel}|${purchasePriceLabel})\b(?:\s+(?:at|of|for))?\s*[:=]?\s*(?:${currencyPrice}|${barePriceAmount}(?:\s+each\b)?)`, 'gi');
+const prefixPrice = new RegExp(String.raw`\b(${priceLabel}|${purchasePriceLabel})\b(?:\s+(?:at|of|for))?\s*([-:=])?\s*(?:${currencyPrice}|${barePriceAmount}(?:\s+each\b)?)`, 'gi');
 const suffixPrice = new RegExp(String.raw`(?:\bat\s+)?${currencyPrice}\s*(${priceLabel})\b`, 'gi');
 const unlabelledCurrencyPrice = new RegExp(String.raw`(?:\bat\s+)?${currencyPrice}`, 'i');
 const size = String.raw`(?:XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|free\s+size)\b`;
@@ -48,12 +48,20 @@ function stockValue(raw?: string) {
 }
 
 function* matchLabelledPrices(input: string) {
-  const candidates = [
-    ...Array.from(input.matchAll(prefixPrice), ({ 0: text, 1: label, 2: markedAmount, 3: bareAmount, index: start }) =>
-      ({ start, end: start + text.length, label, raw: markedAmount ?? bareAmount, forward: true, hasCurrency: markedAmount !== undefined })),
-    ...Array.from(input.matchAll(suffixPrice), ({ 0: text, 1: raw, 2: label, index: start }) =>
-      ({ start, end: start + text.length, label, raw, forward: false, hasCurrency: true })),
-  ].sort((a, b) => a.start - b.start);
+  const explicitLabels = new Set<number>();
+  const candidates = Array.from(input.matchAll(prefixPrice), match => {
+    const [text, label, separator, markedAmount, bareAmount] = match;
+    const start = match.index;
+    if (separator) explicitLabels.add(start);
+    return { start, end: start + text.length, label, raw: markedAmount ?? bareAmount, forward: true, hasCurrency: markedAmount !== undefined };
+  });
+  for (const match of input.matchAll(suffixPrice)) {
+    const [text, raw, label] = match;
+    const start = match.index;
+    const end = start + text.length;
+    if (!explicitLabels.has(end - label.length)) candidates.push({ start, end, label, raw, forward: false, hasCurrency: true });
+  }
+  candidates.sort((a, b) => a.start - b.start);
 
   const currencyWeight = candidates.length + 1;
   const pairWeight = currencyWeight ** 2;
