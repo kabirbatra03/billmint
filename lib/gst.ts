@@ -20,6 +20,15 @@ export function gstStateName(code: string) {
 
 export function gstinStateCode(gstin: string) {
   const code = gstin.slice(0, 2);
-  return /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin) && gstStateName(code)
-    ? code : undefined;
+  if (gstin.length !== 15 || !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin) ||
+    !gstStateName(code)) return undefined;
+
+  const radix = 36;
+  let sum = 0;
+  for (let index = 0; index < 14; index++) {
+    const product = parseInt(gstin[index], radix) * (index % 2 + 1);
+    sum += Math.floor(product / radix) + product % radix;
+  }
+  const checkValue = (radix - sum % radix) % radix;
+  return checkValue === parseInt(gstin[14], radix) ? code : undefined;
 }
