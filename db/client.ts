@@ -1,7 +1,5 @@
 import { drizzle } from 'drizzle-orm/better-sqlite3';
-import type Database from 'better-sqlite3';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import Database from 'better-sqlite3';
 import * as schema from './schema';
 
 // Default to a local SQLite file for development.
@@ -16,9 +14,7 @@ function createClient() {
   }
 
   const filePath = databaseUrl.replace(/^sqlite:\/\//, '').replace(/^file:/, '');
-  const loadNative = createRequire(resolve('package.json'));
-  const SQLite: typeof Database = loadNative('better-sqlite3');
-  const sqlite = new SQLite(filePath);
+  const sqlite = new Database(filePath);
   return drizzle(sqlite, { schema });
 }
 
