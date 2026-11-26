@@ -20,6 +20,8 @@ function useResource<T>(path: `/api/${string}` | null, field: string) {
   const { data: session } = useSession();
   const key = session && path ? `${session.user.id}:${session.session.id}:${path}` : null;
   const [result, setResult] = useState<Result<T>>();
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useFocusEffect(useCallback(() => {
     if (!key || !path) return;
@@ -33,13 +35,14 @@ function useResource<T>(path: `/api/${string}` | null, field: string) {
       },
     );
     return () => controller.abort();
-  }, [key, path, field]));
+  }, [key, path, field, revision]));
 
   const current = result?.key === key ? result : undefined;
   return {
     data: current?.data,
     error: current?.error,
     loading: Boolean(key && !current),
+    refresh,
   };
 }
 
