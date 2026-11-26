@@ -41,8 +41,9 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   addItem: (item) => {
     const id = nanoid();
-    const total = roundMoney(item.quantity * item.unitPrice);
-    set((state) => ({ items: [...state.items, { ...item, id, total }] }));
+    const unitPrice = item.productId === undefined ? roundMoney(item.unitPrice) : item.unitPrice;
+    const total = roundMoney(item.quantity * unitPrice);
+    set((state) => ({ items: [...state.items, { ...item, id, unitPrice, total }] }));
   },
 
   updateQuantity: (id, quantity) => {

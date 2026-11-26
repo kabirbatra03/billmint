@@ -31,10 +31,11 @@ export default function QuickBillScreen() {
   const [gstRate, setGstRate] = useState(0);
 
   const priceNum = Number(unitPrice);
+  const roundedPrice = roundMoney(priceNum);
   const validPrice = Number.isFinite(priceNum) && priceNum > 0 &&
-    Number.isSafeInteger(Math.round(priceNum * quantity * 100));
+    Number.isSafeInteger(Math.round(roundedPrice * quantity * 100));
   const { subtotal, taxAmount, total } = invoiceTotals(
-    [{ total: validPrice ? roundMoney(priceNum * quantity) : 0, taxRate: gstRate }],
+    [{ total: validPrice ? roundMoney(roundedPrice * quantity) : 0, taxRate: gstRate }],
     0,
   );
 

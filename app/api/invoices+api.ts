@@ -21,7 +21,7 @@ function isCheckoutItem(item: unknown): item is CheckoutItem {
   }
   return typeof item.description === 'string' && !!item.description.trim() &&
     isNonNegativeNumber(item.unitPrice) &&
-    Number.isSafeInteger(Math.round(item.unitPrice * item.quantity * 100)) &&
+    Number.isSafeInteger(Math.round(roundMoney(item.unitPrice) * item.quantity * 100)) &&
     (item.taxRate === undefined || isPercentage(item.taxRate));
 }
 
@@ -62,13 +62,14 @@ export async function POST(request: Request) {
       const lineItems: ((typeof invoiceItems.$inferInsert) & { total: number; taxRate: number })[] = [];
       for (const item of items) {
         if (item.productId === undefined) {
+          const unitPrice = roundMoney(item.unitPrice);
           lineItems.push({
             id: nanoid(),
             invoiceId,
             description: item.description.trim(),
             quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            total: roundMoney(item.unitPrice * item.quantity),
+            unitPrice,
+            total: roundMoney(unitPrice * item.quantity),
             taxRate: item.taxRate ?? 0,
           });
           continue;
