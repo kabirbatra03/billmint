@@ -114,7 +114,7 @@ export const invoices = sqliteTable('invoices', {
   customerId: text('customer_id')
     .references(() => customers.id, { onDelete: 'restrict' }),
   invoiceNumber: text('invoice_number').notNull(),
-  status: text('status', { enum: ['draft', 'sent', 'paid', 'overdue', 'cancelled'] })
+  status: text('status', { enum: ['draft', 'unsent', 'sent', 'paid', 'overdue', 'cancelled'] })
     .notNull()
     .default('draft'),
   issueDate: integer('issue_date', { mode: 'timestamp' }).notNull(),

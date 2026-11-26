@@ -1,5 +1,6 @@
 import { View, Text, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
+import { InvoiceStatusBadge } from '@/components/InvoiceStatusBadge';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -242,12 +243,7 @@ export default function HomeScreen() {
                     <Text className="text-foreground font-bold text-sm">
                       {formatCurrency(invoice.total)}
                     </Text>
-                    <Badge
-                      variant={invoice.status === 'paid' ? 'success' : 'primary'}
-                      className="capitalize"
-                    >
-                      {invoice.status}
-                    </Badge>
+                    <InvoiceStatusBadge status={invoice.status} />
                   </View>
                 </Pressable>
               );

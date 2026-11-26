@@ -125,7 +125,7 @@ export async function POST(request: Request) {
         ownerId: user.id,
         customerId,
         invoiceNumber,
-        status: 'sent',
+        status: 'unsent',
         issueDate: now,
         dueDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
         subtotal,
