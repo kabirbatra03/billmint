@@ -1,4 +1,4 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { View, Text, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Stock, Scan, Cart, More } from '@/components/ui/icons';
@@ -28,6 +28,7 @@ function TabBarIcon({
 }
 
 function CustomTabBar({ state, descriptors, navigation }: any) {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -56,7 +57,9 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
           return (
             <Pressable
               key={route.key}
-              onPress={onPress}
+              accessibilityRole="button"
+              accessibilityLabel="Scan"
+              onPress={() => router.push('/scan')}
               className="items-center justify-center"
             >
               <View

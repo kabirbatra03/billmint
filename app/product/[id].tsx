@@ -6,7 +6,7 @@ import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency } from '@/constants/catalog';
-import { cartLine, catalogSummary, variantStock } from '@/lib/catalog';
+import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/lib/catalog';
 import { useProduct } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
 
@@ -34,8 +34,7 @@ export default function ProductDetailScreen() {
   const variant = product.variants.find((entry) => entry.id === variantId)
     ?? product.variants.find((entry) => variantStock(entry) > 0)
     ?? product.variants[0];
-  const inCart = items.filter((item) => item.productVariantId === variant?.id)
-    .reduce((sum, item) => sum + item.quantity, 0);
+  const inCart = variant ? variantCartQuantity(items, variant) : 0;
   const available = Math.max(0, (variant ? variantStock(variant) : 0) - inCart);
   const price = variant?.price ?? 0;
   const total = price * quantity;

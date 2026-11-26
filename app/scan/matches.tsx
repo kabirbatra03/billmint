@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Search } from '@/components/ui/icons';
 import { formatCurrency, calculateMargin } from '@/constants/catalog';
 import { catalogSummary } from '@/lib/catalog';
+import { matchBarcode } from '@/lib/barcode';
 import { useProducts } from '@/lib/merchant-data';
 
 const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'];
@@ -20,15 +21,15 @@ export default function MatchesScreen() {
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
 
   const { data, loading, error } = useProducts();
-  const products = (data ?? []).map(catalogSummary);
-  const isBarcode = Boolean(barcode);
-  const matchedProduct = isBarcode ? products.find((product) => product.sku === barcode || product.variants.some((variant) => variant.sku === barcode)) : null;
+  const products = data ?? [];
+  const isBarcode = Boolean(barcode?.trim());
+  const matchedProduct = barcode ? matchBarcode(products, barcode)?.product : undefined;
 
   const filteredProducts = isBarcode
     ? matchedProduct
-      ? [matchedProduct]
+      ? [catalogSummary(matchedProduct)]
       : []
-    : products.filter((p) => {
+    : products.map(catalogSummary).filter((p) => {
         const matchesQuery =
           query.trim() === '' ||
           p.name.toLowerCase().includes(query.toLowerCase()) ||
