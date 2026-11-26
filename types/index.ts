@@ -1,4 +1,6 @@
-export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'cancelled';
+import type { Invoice } from '@/db/schema';
+
+export type InvoiceStatus = Invoice['status'];
 export type StockTransactionType = 'in' | 'out' | 'adjustment';
 
 export interface Address {

@@ -1,5 +1,6 @@
 import { View, Text } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { InvoiceStatusBadge } from '@/components/InvoiceStatusBadge';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
@@ -29,6 +30,7 @@ export default function InvoiceSuccessScreen() {
                 <Check size={30} color="#fff" />
               </View>
               <Text className="text-2xl font-bold text-foreground">{invoice.invoiceNumber}</Text>
+              <InvoiceStatusBadge status={invoice.status} className="self-center" />
               <Text className="text-base text-muted-foreground">{invoice.customer?.name ?? 'Walk-in customer'}</Text>
               <Text className="text-muted-foreground text-sm">
                 {new Date(invoice.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}

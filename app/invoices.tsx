@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
-import { Badge } from '@/components/ui/Badge';
+import { InvoiceStatusBadge } from '@/components/InvoiceStatusBadge';
 import { Card } from '@/components/ui/Card';
 import { Header } from '@/components/ui/Header';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
@@ -37,9 +37,7 @@ export default function InvoicesScreen() {
               </View>
               <View className="items-end gap-1">
                 <Text className="font-bold text-foreground">{formatCurrency(invoice.total)}</Text>
-                <Badge variant={invoice.status === 'paid' ? 'success' : 'primary'} className="capitalize">
-                  {invoice.status}
-                </Badge>
+                <InvoiceStatusBadge status={invoice.status} />
               </View>
             </Card>
           </Pressable>
