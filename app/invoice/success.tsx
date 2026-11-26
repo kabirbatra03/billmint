@@ -1,90 +1,67 @@
-import { View, Text, Pressable } from 'react-native';
+import { View, Text } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
+import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
-import { Check, WhatsApp, Mail, Message, Copy } from '@/components/ui/icons';
-import { colors } from '@/constants/colors';
-import { useCartStore } from '@/store/cartStore';
-import { customers, formatCurrency } from '@/constants/mockData';
-
-const shareOptions = [
-  { label: 'WhatsApp', icon: WhatsApp, color: '#16a34a' },
-  { label: 'Email', icon: Mail, color: '#0d9488' },
-  { label: 'SMS', icon: Message, color: '#d97706' },
-  { label: 'Copy', icon: Copy, color: '#64748b' },
-];
+import { Card } from '@/components/ui/Card';
+import { Check } from '@/components/ui/icons';
+import { formatCurrency } from '@/constants/catalog';
+import { useInvoice } from '@/lib/merchant-data';
 
 export default function InvoiceSuccessScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams();
-  const insets = useSafeAreaInsets();
-  const { total, customerId, clearCart } = useCartStore();
-
-  const customer = customers.find((c) => c.id === customerId);
-  const invoiceNumber = (params.invoiceNumber as string) ?? `INV-${Date.now().toString().slice(-6)}`;
-  const invoiceTotal = Number(params.total ?? total());
-  const customerName = (params.customerName as string) ?? customer?.name ?? 'Customer';
-  const date = new Date().toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-
-  function handleNewInvoice() {
-    clearCart();
-    router.replace('/scan');
-  }
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { data: invoice, error, loading } = useInvoice(id);
 
   function handleBackHome() {
-    clearCart();
-    router.replace('/(tabs)');
+    router.dismissTo('/(tabs)');
   }
 
   return (
-    <ScreenWrapper scroll={false} className="bg-background">
-      <View className="flex-1 items-center justify-center px-6">
-        <View className="w-24 h-24 rounded-full bg-primary items-center justify-center mb-6">
-          <Check size={40} color="#fff" />
-        </View>
+    <ScreenWrapper className="bg-background">
+      <Header title="Saved Invoice" onBack={handleBackHome} />
 
-        <Text className="text-2xl font-bold text-foreground mb-2">Invoice Sent!</Text>
-        <Text className="text-muted-foreground text-center text-base mb-1">
-          {customerName} <Text className="text-muted-foreground">will receive it shortly</Text>
-        </Text>
+      <View className="px-4 py-6 gap-4">
+        {invoice ? (
+          <>
+            <Card className="items-center gap-3">
+              <View className="w-16 h-16 rounded-full bg-primary items-center justify-center">
+                <Check size={30} color="#fff" />
+              </View>
+              <Text className="text-2xl font-bold text-foreground">{invoice.invoiceNumber}</Text>
+              <Text className="text-base text-muted-foreground">{invoice.customer?.name ?? 'Walk-in customer'}</Text>
+              <Text className="text-muted-foreground text-sm">
+                {new Date(invoice.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </Text>
+            </Card>
 
-        <Text className="text-primary text-3xl font-bold my-4">{formatCurrency(invoiceTotal)}</Text>
-
-        <Text className="text-muted-foreground text-xs mb-8">
-          {invoiceNumber} · {date}
-        </Text>
-
-        <View className="flex-row gap-3 w-full mb-8">
-          {shareOptions.map((option) => {
-            const Icon = option.icon;
-            return (
-              <Pressable
-                key={option.label}
-                className="flex-1 items-center py-3 rounded-2xl bg-card border border-border active:opacity-80"
-              >
-                <Icon size={22} color={option.color} />
-                <Text className="text-xs text-muted-foreground mt-2">{option.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View
-        className="px-4 pt-4 pb-6 gap-3 border-t border-border bg-card"
-        style={{ paddingBottom: insets.bottom + 16 }}
-      >
-        <Button variant="outline" onPress={handleNewInvoice} className="w-full">
-          New Invoice
-        </Button>
-        <Button variant="success" onPress={handleBackHome} className="w-full" size="lg">
-          Back to Home
-        </Button>
+            <Card className="gap-3">
+              {invoice.items.map((item) => {
+                const size = item.metadata?.size;
+                return (
+                  <View key={item.id} className="flex-row items-center gap-3">
+                    <View className="flex-1">
+                      <Text className="text-foreground font-semibold">
+                        {item.description}{typeof size === 'string' && size !== 'Default' ? ` · ${size}` : ''}
+                      </Text>
+                      <Text className="text-muted-foreground text-sm">{item.quantity} × {formatCurrency(item.unitPrice)}</Text>
+                    </View>
+                    <Text className="font-semibold text-foreground">{formatCurrency(item.total)}</Text>
+                  </View>
+                );
+              })}
+              <View className="flex-row justify-between border-t border-border pt-3">
+                <Text className="text-foreground font-bold">Total</Text>
+                <Text className="text-primary text-xl font-bold">{formatCurrency(invoice.total)}</Text>
+              </View>
+            </Card>
+          </>
+        ) : (
+          <Text className="text-muted-foreground text-center">
+            {error ?? (loading ? 'Loading invoice…' : 'Invoice not found.')}
+          </Text>
+        )}
+        <Button onPress={handleBackHome} variant="success" size="lg">Back to Home</Button>
       </View>
     </ScreenWrapper>
   );

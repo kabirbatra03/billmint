@@ -5,7 +5,6 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import {
   Settings,
-  TrendUp,
   QrCode,
   FileText,
   Package,
@@ -14,7 +13,10 @@ import {
   ChevronRight,
 } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
-import { recentInvoices, lowStockItems } from '@/constants/mockData';
+import { formatCurrency } from '@/constants/catalog';
+import { useSession } from '@/lib/auth';
+import { catalogSummary } from '@/lib/catalog';
+import { useInvoices, useProducts } from '@/lib/merchant-data';
 
 function QuickActionCard({
   label,
@@ -42,12 +44,19 @@ function QuickActionCard({
   );
 }
 
-function formatCurrency(amount: number) {
-  return `₹${amount.toLocaleString('en-IN')}`;
-}
-
 export default function HomeScreen() {
   const router = useRouter();
+  const { data: session } = useSession();
+  const { data: invoices, loading: loadingInvoices, error: invoiceError } = useInvoices();
+  const { data: products, loading: loadingProducts, error: productError } = useProducts();
+  const today = new Date();
+  const recentInvoices = (invoices ?? []).slice(0, 5);
+  const todaysInvoices = (invoices ?? []).filter((invoice) => invoice.status !== 'cancelled' &&
+    new Date(invoice.issueDate).toDateString() === today.toDateString());
+  const revenue = todaysInvoices.reduce((sum, invoice) => sum + invoice.total, 0);
+  const itemsSold = todaysInvoices.reduce((sum, invoice) =>
+    sum + invoice.items.reduce((quantity, item) => quantity + item.quantity, 0), 0);
+  const lowStockItems = (products ?? []).map(catalogSummary).filter((product) => product.lowStock);
 
   return (
     <ScreenWrapper contentClassName="pb-28">
@@ -56,10 +65,10 @@ export default function HomeScreen() {
         <View className="flex-row items-start justify-between">
           <View className="flex-1 gap-1">
             <Text className="text-xs font-bold text-primary uppercase tracking-[0.6px]">
-              ZARA FASHION HOUSE
+              BILLMINT
             </Text>
-            <Text className="text-2xl font-bold text-foreground">Good morning, Arjun 👋</Text>
-            <Text className="text-sm text-muted-foreground">Saturday, 28 June 2026</Text>
+            <Text className="text-2xl font-bold text-foreground">Welcome, {session?.user.name || 'merchant'} 👋</Text>
+            <Text className="text-sm text-muted-foreground">{today.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</Text>
           </View>
           <Pressable
             onPress={() => router.push('/(tabs)/more' as any)}
@@ -72,33 +81,29 @@ export default function HomeScreen() {
         {/* Revenue Card */}
         <Card className="bg-primary border-primary gap-4">
           <View>
-            <Text className="text-white/80 text-sm font-medium">Today's Revenue</Text>
+            <Text className="text-white/80 text-sm font-medium">Today's Sales</Text>
             <Text className="text-white text-4xl font-bold mt-1">
-              {formatCurrency(24800)}
+              {invoices ? formatCurrency(revenue) : '—'}
             </Text>
           </View>
 
           <View className="flex-row justify-between">
             <View className="gap-1">
-              <Text className="text-xl font-bold text-white">12</Text>
+              <Text className="text-xl font-bold text-white">{invoices ? todaysInvoices.length : '—'}</Text>
               <Text className="text-xs text-white/80">Orders</Text>
             </View>
             <View className="gap-1">
-              <Text className="text-xl font-bold text-white">47</Text>
+              <Text className="text-xl font-bold text-white">{invoices ? itemsSold : '—'}</Text>
               <Text className="text-xs text-white/80">Items Sold</Text>
             </View>
             <View className="gap-1">
               <Text className="text-xl font-bold text-white">
-                {formatCurrency(2067)}
+                {invoices ? formatCurrency(todaysInvoices.length ? revenue / todaysInvoices.length : 0) : '—'}
               </Text>
               <Text className="text-xs text-white/80">Avg Order</Text>
             </View>
           </View>
 
-          <View className="flex-row items-center gap-2 bg-white/20 self-start px-3 py-1.5 rounded-full">
-            <TrendUp size={14} color="#fff" />
-            <Text className="text-white text-xs font-semibold">+18% vs yesterday</Text>
-          </View>
         </Card>
 
         {/* Quick Actions */}
@@ -119,7 +124,7 @@ export default function HomeScreen() {
               icon={FileText}
               bgClass="bg-[#059669]"
               iconBgClass="bg-white/20"
-              onPress={() => router.push('/invoice/review' as any)}
+              onPress={() => router.push('/(tabs)/cart')}
             />
           </View>
           <View className="flex-row gap-3">
@@ -141,20 +146,30 @@ export default function HomeScreen() {
         </View>
 
         {/* Low Stock Alert */}
-        <Card className="bg-destructive-light border-destructive/20 flex-row items-center gap-3">
-          <View className="w-10 h-10 rounded-full bg-destructive/10 items-center justify-center">
-            <Warning size={22} color={colors.light.destructive} />
-          </View>
-          <View className="flex-1">
-            <Text className="text-destructive font-semibold text-sm">
-              {lowStockItems.length} items running low
+        {lowStockItems.length ? (
+          <Pressable onPress={() => router.push('/(tabs)/stock')}>
+            <Card className="bg-destructive-light border-destructive/20 flex-row items-center gap-3">
+              <View className="w-10 h-10 rounded-full bg-destructive/10 items-center justify-center">
+                <Warning size={22} color={colors.light.destructive} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-destructive font-semibold text-sm">
+                  {lowStockItems.length} items running low
+                </Text>
+                <Text className="text-destructive/80 text-xs mt-0.5" numberOfLines={2}>
+                  {lowStockItems.map((item) => item.name).join(', ')} need restocking
+                </Text>
+              </View>
+              <ChevronRight size={20} color={colors.light.destructive} />
+            </Card>
+          </Pressable>
+        ) : (
+          <Card>
+            <Text className="text-muted-foreground text-sm">
+              {productError ?? (loadingProducts ? 'Loading stock…' : products?.length ? 'No low-stock items.' : 'Add an item to track stock.')}
             </Text>
-            <Text className="text-destructive/80 text-xs mt-0.5">
-              {lowStockItems.join(', ')} need restocking
-            </Text>
-          </View>
-          <ChevronRight size={20} color={colors.light.destructive} />
-        </Card>
+          </Card>
+        )}
 
         {/* AI Assistant */}
         <Pressable
@@ -189,18 +204,22 @@ export default function HomeScreen() {
             <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.6px]">
               Recent Invoices
             </Text>
-            <Pressable onPress={() => router.push('/(tabs)/more' as any)}>
-              <Text className="text-primary text-sm font-semibold">See all</Text>
-            </Pressable>
           </View>
 
           <Card className="p-0 overflow-hidden">
+            {!recentInvoices.length && (
+              <Text className="p-4 text-muted-foreground">
+                {invoiceError ?? (loadingInvoices ? 'Loading invoices…' : 'No invoices yet.')}
+              </Text>
+            )}
             {recentInvoices.map((invoice, index) => {
-              const initial = invoice.customerName.charAt(0).toUpperCase();
+              const customerName = invoice.customer?.name ?? 'Walk-in customer';
+              const initial = customerName.charAt(0).toUpperCase();
               const isLast = index === recentInvoices.length - 1;
               return (
-                <View
-                  key={`${invoice.customerName}-${index}`}
+                <Pressable
+                  key={invoice.id}
+                  onPress={() => router.push({ pathname: '/invoice/success', params: { id: invoice.id } })}
                   className={`flex-row items-center justify-between p-4 ${
                     !isLast ? 'border-b border-border' : ''
                   }`}
@@ -211,14 +230,14 @@ export default function HomeScreen() {
                     </View>
                     <View>
                       <Text className="text-foreground font-semibold text-sm">
-                        {invoice.customerName}
+                        {customerName}
                       </Text>
-                      <Text className="text-muted-foreground text-xs">{invoice.time}</Text>
+                      <Text className="text-muted-foreground text-xs">{invoice.invoiceNumber}</Text>
                     </View>
                   </View>
                   <View className="items-end gap-1">
                     <Text className="text-foreground font-bold text-sm">
-                      {formatCurrency(invoice.amount)}
+                      {formatCurrency(invoice.total)}
                     </Text>
                     <Badge
                       variant={invoice.status === 'paid' ? 'success' : 'primary'}
@@ -227,7 +246,7 @@ export default function HomeScreen() {
                       {invoice.status}
                     </Badge>
                   </View>
-                </View>
+                </Pressable>
               );
             })}
           </Card>

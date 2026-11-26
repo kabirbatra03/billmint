@@ -1,0 +1,38 @@
+import type { CatalogProduct, VariantData } from '@/lib/merchant-data';
+import type { CartItem } from '@/store/cartStore';
+
+export function variantStock(variant: VariantData) {
+  const qty = variant.metadata?.stockQty;
+  return typeof qty === 'number' ? qty : 0;
+}
+
+export function catalogSummary(product: CatalogProduct) {
+  const category = product.metadata?.category;
+  const image = product.metadata?.imageEmoji;
+  const stockQty = product.variants.reduce((sum, variant) => sum + variantStock(variant), 0);
+  const reorder = product.metadata?.reorder;
+  return {
+    ...product,
+    category: typeof category === 'string' ? category : product.description ?? 'Other',
+    imageEmoji: typeof image === 'string' ? image : '📦',
+    sizes: product.variants.map((variant) => variant.name),
+    costPrice: product.variants[0]?.cost ?? 0,
+    sellingPrice: product.variants[0]?.price ?? 0,
+    stockQty,
+    stockValue: product.variants.reduce((sum, variant) => sum + (variant.cost ?? 0) * variantStock(variant), 0),
+    lowStock: stockQty <= (typeof reorder === 'number' ? reorder : 10),
+  };
+}
+
+export function cartLine(product: ReturnType<typeof catalogSummary>, variant: VariantData, quantity: number): Omit<CartItem, 'id' | 'total'> {
+  return {
+    productId: product.id,
+    productVariantId: variant.id,
+    name: product.name,
+    description: `${product.category} · ${product.sku}`,
+    size: variant.name === 'Default' ? undefined : variant.name,
+    quantity,
+    unitPrice: variant.price,
+    image: product.imageEmoji,
+  };
+}

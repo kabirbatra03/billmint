@@ -8,35 +8,50 @@ import { Button } from '@/components/ui/Button';
 import { Search, ChevronRight, ChevronDown, Plus } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { useCartStore } from '@/store/cartStore';
-import { customers, formatCurrency } from '@/constants/mockData';
+import { formatCurrency } from '@/constants/catalog';
+import { api } from '@/lib/api';
+import { useCustomers } from '@/lib/merchant-data';
 
 export default function CustomerSelectScreen() {
   const router = useRouter();
   const { items, subtotal, setCustomer } = useCartStore();
+  const { data: customers, loading, error } = useCustomers();
 
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
-  const filteredCustomers = customers.filter(
+  const filteredCustomers = (customers ?? []).filter(
     (c) =>
-      c.name.toLowerCase().includes(query.toLowerCase()) ||
-      c.phone.includes(query)
+      c.name.toLowerCase().includes(query.trim().toLowerCase()) ||
+      c.phone?.includes(query.trim())
   );
 
-  function handleSelectCustomer(customerId: string) {
+  function handleSelectCustomer(customerId: string | null) {
     setCustomer(customerId);
     router.push('/invoice/review');
   }
 
-  function handleAddAndSelect() {
-    if (!newName.trim() || !newPhone.trim()) return;
-    const id = `cust-new-${Date.now()}`;
-    customers.push({ id, name: newName.trim(), phone: newPhone.trim() });
-    handleSelectCustomer(id);
+  async function handleAddAndSelect() {
+    if (!newName.trim() || saving) return;
+    setSaving(true);
+    setSaveError(undefined);
+    try {
+      const { id } = await api<{ id: string }>('/api/customers', {
+        method: 'POST',
+        body: JSON.stringify({ name: newName.trim(), phone: newPhone.trim() || null }),
+      });
+      handleSelectCustomer(id);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not add customer.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function initials(name: string) {
@@ -68,6 +83,10 @@ export default function CustomerSelectScreen() {
           </Text>
         </View>
 
+        <Button variant="outline" onPress={() => handleSelectCustomer(null)} disabled={saving}>
+          Continue as walk-in
+        </Button>
+
         <Pressable
           onPress={() => setExpanded((e) => !e)}
           className="flex-row items-center justify-between bg-card border border-border rounded-2xl px-4 py-3.5 active:opacity-90"
@@ -78,7 +97,7 @@ export default function CustomerSelectScreen() {
             </View>
             <View>
               <Text className="text-foreground font-semibold">Add new customer</Text>
-              <Text className="text-muted-foreground text-xs">Create a walk-in customer</Text>
+              <Text className="text-muted-foreground text-xs">Save customer details</Text>
             </View>
           </View>
           {expanded ? <ChevronDown size={20} color={colors.light.mutedForeground} /> : <ChevronRight size={20} color={colors.light.mutedForeground} />}
@@ -88,20 +107,21 @@ export default function CustomerSelectScreen() {
           <View className="bg-card border border-border rounded-2xl p-4 gap-4">
             <Input label="Name" placeholder="Customer name" value={newName} onChangeText={setNewName} />
             <Input
-              label="Phone"
+              label="Phone (optional)"
               placeholder="Phone number"
               keyboardType="phone-pad"
               value={newPhone}
               onChangeText={setNewPhone}
             />
-            <Button onPress={handleAddAndSelect} disabled={!newName.trim() || !newPhone.trim()}>
+            {saveError && <Text className="text-destructive text-sm">{saveError}</Text>}
+            <Button onPress={handleAddAndSelect} loading={saving} disabled={!newName.trim()}>
               Add & Select
             </Button>
           </View>
         )}
 
         <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.6px] mt-2">
-          Recent customers
+          Customers
         </Text>
 
         <View className="bg-card border border-border rounded-2xl overflow-hidden">
@@ -110,6 +130,7 @@ export default function CustomerSelectScreen() {
             return (
               <Pressable
                 key={customer.id}
+                disabled={saving}
                 onPress={() => handleSelectCustomer(customer.id)}
                 className={`flex-row items-center gap-3 px-4 py-3.5 active:opacity-90 ${
                   !isLast ? 'border-b border-border' : ''
@@ -129,7 +150,7 @@ export default function CustomerSelectScreen() {
 
           {filteredCustomers.length === 0 && (
             <View className="items-center py-8">
-              <Text className="text-muted-foreground">No customers found</Text>
+              <Text className="text-muted-foreground">{error ?? (loading ? 'Loading customers…' : 'No customers found.')}</Text>
             </View>
           )}
         </View>

@@ -71,12 +71,9 @@ export default function SignUpScreen() {
         name: name.trim(),
         email: email.trim(),
         password,
-        callbackURL: '/(tabs)',
       });
       if (result.error) {
         setError(result.error.message ?? 'Could not create account. Please try again.');
-      } else {
-        router.replace('/(tabs)');
       }
     } catch (err: any) {
       setError(err?.message ?? 'Something went wrong. Please try again.');
@@ -114,7 +111,7 @@ export default function SignUpScreen() {
               leftIcon={<User size={20} color="#64748b" />}
             />
             <Input
-              label="Email / Phone"
+              label="Email"
               placeholder="you@example.com"
               value={email}
               onChangeText={setEmail}

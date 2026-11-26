@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Button } from '@/components/ui/Button';
 import { useCartStore } from '@/store/cartStore';
-import { formatCurrency } from '@/constants/mockData';
+import { formatCurrency } from '@/constants/catalog';
 import { Search, QrCode, Plus, Minus, X } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 

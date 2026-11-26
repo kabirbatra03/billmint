@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
-import { products, formatCurrency } from '@/constants/mockData';
+import { formatCurrency } from '@/constants/catalog';
+import { cartLine, catalogSummary, variantStock } from '@/lib/catalog';
+import { useProduct } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
 
 export default function ProductDetailScreen() {
@@ -14,14 +16,32 @@ export default function ProductDetailScreen() {
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
 
-  const product = products.find((p) => p.id === id) ?? products[0];
-  const [selectedSize, setSelectedSize] = useState(product.sizes[0] ?? 'Free');
+  const { data, error, loading } = useProduct(id);
+  const [variantId, setVariantId] = useState<string>();
   const [quantity, setQuantity] = useState(1);
+  const items = useCartStore((s) => s.items);
 
-  const total = product.sellingPrice * quantity;
+  if (!data) {
+    return (
+      <ScreenWrapper>
+        <Header title="Select Variant" />
+        <Text className="text-muted-foreground p-4">{error ?? (loading ? 'Loading product…' : 'Product not found.')}</Text>
+      </ScreenWrapper>
+    );
+  }
+
+  const product = catalogSummary(data);
+  const variant = product.variants.find((entry) => entry.id === variantId)
+    ?? product.variants.find((entry) => variantStock(entry) > 0)
+    ?? product.variants[0];
+  const inCart = items.filter((item) => item.productVariantId === variant?.id)
+    .reduce((sum, item) => sum + item.quantity, 0);
+  const available = Math.max(0, (variant ? variantStock(variant) : 0) - inCart);
+  const price = variant?.price ?? 0;
+  const total = price * quantity;
 
   function increment() {
-    setQuantity((q) => q + 1);
+    if (quantity < available) setQuantity((q) => q + 1);
   }
 
   function decrement() {
@@ -29,16 +49,8 @@ export default function ProductDetailScreen() {
   }
 
   function handleAddToCart() {
-    addItem({
-      productId: product.id,
-      productVariantId: selectedSize,
-      name: product.name,
-      description: `${product.category} • ${product.sku}`,
-      size: selectedSize,
-      quantity,
-      unitPrice: product.sellingPrice,
-      image: product.imageEmoji,
-    });
+    if (!variant || quantity > available) return;
+    addItem(cartLine(product, variant, quantity));
     router.push('/(tabs)/cart');
   }
 
@@ -53,25 +65,25 @@ export default function ProductDetailScreen() {
           </View>
           <Text className="text-2xl font-bold text-foreground text-center">{product.name}</Text>
           <Text className="text-muted-foreground mt-1">{product.sku}</Text>
-          <Text className="text-primary text-xl font-semibold mt-2">{formatCurrency(product.sellingPrice)}</Text>
+          <Text className="text-primary text-xl font-semibold mt-2">{formatCurrency(price)}</Text>
         </View>
 
         <View className="gap-6">
           <View>
             <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">Select Size</Text>
             <View className="flex-row flex-wrap gap-2">
-              {product.sizes.map((size) => {
-                const active = size === selectedSize;
+              {product.variants.map((entry) => {
+                const active = entry.id === variant?.id;
                 return (
                   <Pressable
-                    key={size}
-                    onPress={() => setSelectedSize(size)}
+                    key={entry.id}
+                    onPress={() => { setVariantId(entry.id); setQuantity(1); }}
                     className={`min-w-[44px] px-4 py-2.5 rounded-xl border items-center justify-center ${
                       active ? 'bg-primary border-primary' : 'bg-card border-border'
                     }`}
                   >
                     <Text className={`text-base font-semibold ${active ? 'text-primary-foreground' : 'text-foreground'}`}>
-                      {size}
+                      {entry.name}
                     </Text>
                   </Pressable>
                 );
@@ -95,8 +107,9 @@ export default function ProductDetailScreen() {
               >
                 <Text className="text-xl text-foreground font-semibold">+</Text>
               </Pressable>
-              <Text className="text-muted-foreground ml-auto">{formatCurrency(product.sellingPrice)} each</Text>
+              <Text className="text-muted-foreground ml-auto">{formatCurrency(price)} each</Text>
             </View>
+            <Text className="text-muted-foreground mt-2">{available} available to add</Text>
           </View>
         </View>
 
@@ -111,7 +124,7 @@ export default function ProductDetailScreen() {
         className="px-4 pt-4 pb-6 border-t border-border bg-card"
         style={{ paddingBottom: insets.bottom + 16 }}
       >
-        <Button onPress={handleAddToCart} className="bg-success" textClassName="text-lg">
+        <Button disabled={quantity > available} onPress={handleAddToCart} className="bg-success" textClassName="text-lg">
           Add to Cart — {formatCurrency(total)}
         </Button>
       </View>

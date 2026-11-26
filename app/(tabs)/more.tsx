@@ -15,6 +15,7 @@ import {
   Star,
 } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
+import { useSession } from '@/lib/auth';
 
 const menuItems = [
   {
@@ -44,17 +45,19 @@ const menuItems = [
 
 function ProfileCard() {
   const router = useRouter();
+  const { data: session } = useSession();
+  const name = session?.user.name ?? 'Merchant';
   return (
     <Pressable
       onPress={() => router.push('/settings')}
       className="flex-row items-center gap-4 bg-card border border-border rounded-2xl p-4 active:opacity-90"
     >
       <View className="w-14 h-14 rounded-full bg-primary items-center justify-center">
-        <Text className="text-white text-xl font-bold">A</Text>
+        <Text className="text-white text-xl font-bold">{name.charAt(0).toUpperCase()}</Text>
       </View>
       <View className="flex-1 gap-0.5">
-        <Text className="text-base font-bold text-foreground">Arjun Mehta</Text>
-        <Text className="text-sm text-muted-foreground">Zara Fashion House · Free Plan</Text>
+        <Text className="text-base font-bold text-foreground">{name}</Text>
+        <Text className="text-sm text-muted-foreground">{session?.user.email}</Text>
       </View>
       <ChevronRight size={20} color={colors.light.mutedForeground} />
     </Pressable>
