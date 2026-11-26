@@ -35,7 +35,7 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
   const [unknownCode, setUnknownCode] = useState('');
   const [hasAdded, setHasAdded] = useState(false);
   const blocked = useRef(false);
-  const recentCodes = useRef(new Map<string, number>());
+  const lastCameraReads = useRef(new Map<string, number>());
 
   useFocusEffect(useCallback(() => {
     blocked.current = Boolean(unknownCode);
@@ -54,16 +54,23 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
     }
   }
 
+  function handleCameraRead(value: string) {
+    const code = value.trim();
+    if (!code) return;
+
+    const now = Date.now();
+    const lastSeen = lastCameraReads.current.get(code);
+    for (const [key, seenAt] of lastCameraReads.current) {
+      if (now - seenAt >= repeatDelay) lastCameraReads.current.delete(key);
+    }
+    lastCameraReads.current.set(code, now);
+    if (lastSeen === undefined || now - lastSeen >= repeatDelay) handleCode(code);
+  }
+
   function handleCode(value: string) {
     const code = value.trim();
     if (!code || blocked.current || !canRead || !isFocused) return;
 
-    const now = Date.now();
-    for (const [key, scannedAt] of recentCodes.current) {
-      if (now - scannedAt >= repeatDelay) recentCodes.current.delete(key);
-    }
-    if (recentCodes.current.has(code)) return;
-    recentCodes.current.set(code, now);
     setCodeInput('');
     setNotice('');
     Keyboard.dismiss();
@@ -72,7 +79,7 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
       blocked.current = true;
       router.dismissTo({
         pathname: '/inventory/add',
-        params: { sku: code, capturedAt: String(now) },
+        params: { sku: code, capturedAt: String(Date.now()) },
       });
       return;
     }
@@ -106,7 +113,6 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
   }
 
   function scanAgain() {
-    recentCodes.current.clear();
     blocked.current = false;
     setUnknownCode('');
   }
@@ -143,7 +149,7 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
                 style={StyleSheet.absoluteFill}
                 enableTorch={torch}
                 barcodeScannerSettings={barcodeScannerSettings}
-                onBarcodeScanned={canRead && !unknownCode ? ({ data }) => handleCode(data) : undefined}
+                onBarcodeScanned={canRead && !unknownCode ? ({ data }) => handleCameraRead(data) : undefined}
                 onMountError={() => setCameraError(true)}
               />
               <View pointerEvents="none" className="w-56 h-28 rounded-2xl border-2 border-white" />
