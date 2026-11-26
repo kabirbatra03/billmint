@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TextInput, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { Camera, Send, ChevronDown, ChevronRight, Sparkles } from '@/components/ui/icons';
+import { Barcode, Camera, Send, ChevronDown, ChevronRight, Sparkles } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { categories, type Category } from '@/constants/catalog';
 import { api } from '@/lib/api';
+import { barcodeMatches } from '@/lib/barcode';
+import { useProducts } from '@/lib/merchant-data';
 
 type TabMode = 'AI' | 'Form';
 type ProductType = 'Free Size / Single' | 'Has Sizes' | 'Has Colours' | 'Custom Variants';
@@ -97,6 +99,8 @@ function ChipGroup<T extends string>({
 
 export default function AddItemScreen() {
   const router = useRouter();
+  const { sku: incomingSku, capturedAt } = useLocalSearchParams<{ sku?: string; capturedAt?: string }>();
+  const { data: products, loading: loadingProducts } = useProducts();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<TabMode>('Form');
   const [saving, setSaving] = useState(false);
@@ -119,8 +123,18 @@ export default function AddItemScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [hsn, setHsn] = useState('');
   const [reorder, setReorder] = useState('');
-  const [sku, setSku] = useState('');
+  const [sku, setSku] = useState(() => incomingSku?.trim() ?? '');
   const [variantNames, setVariantNames] = useState('');
+  const cleanSku = sku.trim();
+  const sizes = productType === 'Free Size / Single'
+    ? [] : variantNames.split(',').map((name) => name.trim()).filter(Boolean);
+  const generatedSizes = productType === 'Free Size / Single' ? ['Default'] : [...new Set(sizes)];
+  const codes = cleanSku ? [cleanSku, ...generatedSizes.map((size) => `${cleanSku}-${size}`)] : [];
+  const conflicts = codes.flatMap((code) => barcodeMatches(products ?? [], code).map(({ product }) => ({ code, product })));
+
+  useEffect(() => {
+    if (incomingSku !== undefined) setSku(incomingSku.trim());
+  }, [incomingSku, capturedAt]);
 
   const handleAiSend = () => {
     if (!aiInput.trim()) return;
@@ -132,11 +146,9 @@ export default function AddItemScreen() {
   };
 
   const handleSave = async () => {
-    if (saving) return;
+    if (saving || conflicts.length || loadingProducts) return;
     setError(undefined);
-    const sizes = productType === 'Free Size / Single'
-      ? [] : variantNames.split(',').map((name) => name.trim()).filter(Boolean);
-    if (!productName.trim() || !sku.trim()) {
+    if (!productName.trim() || !cleanSku) {
       setError('Enter a product name and SKU.');
       return;
     }
@@ -157,7 +169,7 @@ export default function AddItemScreen() {
       await api('/api/products', {
         method: 'POST',
         body: JSON.stringify({
-          name: productName.trim(), sku: sku.trim(), category, sizes,
+          name: productName.trim(), sku: cleanSku, category, sizes,
           stockQty: Number(openingStock), costPrice: Number(costPrice), sellingPrice: Number(sellingPrice),
           metadata: { productType, unit, gstRate, supplierName, hsn, ...(reorder.trim() ? { reorder: Number(reorder) } : {}) },
         }),
@@ -246,7 +258,30 @@ export default function AddItemScreen() {
                 onChangeText={setProductName}
               />
 
-              <Input label="SKU" placeholder="e.g. KURTI-001" value={sku} onChangeText={setSku} autoCapitalize="characters" />
+              <View className="flex-row items-end gap-2">
+                <Input label="SKU" accessibilityLabel="SKU" placeholder="e.g. KURTI-001" value={sku} onChangeText={setSku} autoCapitalize="characters" containerClassName="flex-1" />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Scan SKU"
+                  onPress={() => router.push({ pathname: '/scan', params: { mode: 'sku' } })}
+                  className="w-12 h-12 rounded-2xl bg-primary-light items-center justify-center"
+                >
+                  <Barcode size={22} color={colors.light.primary} />
+                </Pressable>
+              </View>
+              {conflicts.map(({ code, product }) => (
+                <View key={`${code}:${product.id}`} className="gap-2 rounded-2xl bg-muted p-4">
+                  <Text accessibilityLiveRegion="polite" className="text-foreground">
+                    {code === cleanSku ? 'This code' : `Code ${code}`} already belongs to {product.name}.
+                  </Text>
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => router.push({ pathname: '/product/[id]', params: { id: product.id } })}
+                  >
+                    <Text className="text-primary font-semibold">View existing product</Text>
+                  </Pressable>
+                </View>
+              ))}
 
               <View className="gap-2">
                 <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -361,7 +396,12 @@ export default function AddItemScreen() {
           style={{ paddingBottom: insets.bottom + 16 }}
         >
           {error && <Text className="text-destructive text-sm mb-2">{error}</Text>}
-          <Button onPress={mode === 'Form' ? handleSave : () => setMode('Form')} loading={saving} className="bg-success rounded-full">
+          <Button
+            onPress={mode === 'Form' ? handleSave : () => setMode('Form')}
+            disabled={mode === 'Form' && (conflicts.length > 0 || loadingProducts)}
+            loading={saving}
+            className="bg-success rounded-full"
+          >
             {mode === 'Form' ? 'Save to Inventory' : 'Continue to Form'}
           </Button>
         </View>

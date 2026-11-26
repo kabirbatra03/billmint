@@ -1,10 +1,14 @@
 import type { CatalogProduct, VariantData } from '@/lib/merchant-data';
-import type { NewCartItem } from '@/store/cartStore';
+import type { CartItem, NewCartItem } from '@/store/cartStore';
 import { productGstRate } from '@/lib/money';
 
 export function variantStock(variant: VariantData) {
   const qty = variant.metadata?.stockQty;
   return typeof qty === 'number' ? qty : 0;
+}
+
+export function variantCartQuantity(items: CartItem[], variant: VariantData) {
+  return items.reduce((sum, item) => item.productVariantId === variant.id ? sum + item.quantity : sum, 0);
 }
 
 export function catalogSummary(product: CatalogProduct) {
