@@ -22,7 +22,6 @@ export default function InvoiceReviewScreen() {
   const { data: customers, loading: loadingCustomers, error: customerError } = useCustomers();
   const customer = customers?.find((c) => c.id === customerId);
   const customerName = customerId ? customer?.name ?? 'Selected customer' : 'Walk-in customer';
-  const missingVariant = items.some((item) => !item.productVariantId);
   const [discountInput, setDiscountInput] = useState(discountPercent > 0 ? String(discountPercent) : '');
   const [generating, setGenerating] = useState(false);
 
@@ -38,7 +37,7 @@ export default function InvoiceReviewScreen() {
   }
 
   async function handleGenerate() {
-    if (generating || !items.length || missingVariant || !validDiscount || (customerId && !customer)) return;
+    if (generating || !items.length || !validDiscount || (customerId && !customer)) return;
     setGenerating(true);
     setError(undefined);
     try {
@@ -46,7 +45,14 @@ export default function InvoiceReviewScreen() {
         method: 'POST',
         body: JSON.stringify({
           customerId,
-          items: items.map(({ productId, productVariantId, quantity }) => ({ productId, productVariantId, quantity })),
+          items: items.map((item) => item.productId !== undefined
+            ? { productId: item.productId, productVariantId: item.productVariantId, quantity: item.quantity }
+            : {
+                description: item.description ? `${item.name} — ${item.description}` : item.name,
+                unitPrice: item.unitPrice,
+                quantity: item.quantity,
+                taxRate: item.taxRate,
+              }),
           discountPercent,
         }),
       });
@@ -145,7 +151,6 @@ export default function InvoiceReviewScreen() {
           </View>
         </Card>
 
-        {missingVariant && <Text className="text-destructive text-sm">Add items from stock before saving an invoice.</Text>}
         {!validDiscount && <Text className="text-destructive text-sm">Enter a discount between 0 and 100.</Text>}
         {error && <Text className="text-destructive text-sm">{error}</Text>}
       </View>
@@ -154,7 +159,7 @@ export default function InvoiceReviewScreen() {
         className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 border-t border-border bg-card"
         style={{ paddingBottom: insets.bottom + 16 }}
       >
-        <Button onPress={handleGenerate} disabled={!items.length || missingVariant || !validDiscount || Boolean(customerId && !customer)} loading={generating} variant="success" size="lg" className="w-full">
+        <Button onPress={handleGenerate} disabled={!items.length || !validDiscount || Boolean(customerId && !customer)} loading={generating} variant="success" size="lg" className="w-full">
           Save Invoice · {formatCurrency(total)}
         </Button>
       </View>

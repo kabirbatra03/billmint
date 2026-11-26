@@ -1,26 +1,28 @@
 import { create } from 'zustand';
 import { invoiceTotals, roundMoney } from '@/lib/money';
+import { nanoid } from '@/lib/nanoid';
 
-export interface CartItem {
-  id: string;
-  productId: string;
-  productVariantId?: string;
+export type NewCartItem = {
   name: string;
   description: string;
   size?: string;
   quantity: number;
   unitPrice: number;
   taxRate?: number;
-  total: number;
   image?: string;
-}
+} & (
+  | { productId: string; productVariantId: string }
+  | { productId?: never; productVariantId?: never }
+);
+
+export type CartItem = NewCartItem & { id: string; total: number };
 
 interface CartState {
   items: CartItem[];
   customerId: string | null;
   discountPercent: number;
   sendVia: 'whatsapp' | 'email' | 'sms';
-  addItem: (item: Omit<CartItem, 'id' | 'total'>) => void;
+  addItem: (item: NewCartItem) => void;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
   clearCart: () => void;
@@ -38,7 +40,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   sendVia: 'whatsapp',
 
   addItem: (item) => {
-    const id = `${item.productId}-${item.productVariantId ?? 'default'}-${Date.now()}`;
+    const id = nanoid();
     const total = roundMoney(item.quantity * item.unitPrice);
     set((state) => ({ items: [...state.items, { ...item, id, total }] }));
   },

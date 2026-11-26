@@ -140,7 +140,7 @@ export default function HomeScreen() {
               icon={Sparkles}
               bgClass="bg-[#f97316]"
               iconBgClass="bg-white/20"
-              onPress={() => router.push('/(tabs)/cart' as any)}
+              onPress={() => router.push('/scan/quick-bill')}
             />
           </View>
         </View>

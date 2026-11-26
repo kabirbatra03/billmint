@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
+import { invoiceTotals, roundMoney } from '@/lib/money';
 
 const quickFills = [
   { label: 'Tailoring', price: 500 },
@@ -29,10 +30,13 @@ export default function QuickBillScreen() {
   const [quantity, setQuantity] = useState(1);
   const [gstRate, setGstRate] = useState(0);
 
-  const priceNum = Number(unitPrice) || 0;
-  const subtotal = priceNum * quantity;
-  const gstAmount = (subtotal * gstRate) / 100;
-  const total = subtotal + gstAmount;
+  const priceNum = Number(unitPrice);
+  const validPrice = Number.isFinite(priceNum) && priceNum > 0 &&
+    Number.isSafeInteger(Math.round(priceNum * quantity * 100));
+  const { subtotal, taxAmount, total } = invoiceTotals(
+    [{ total: validPrice ? roundMoney(priceNum * quantity) : 0, taxRate: gstRate }],
+    0,
+  );
 
   function applyQuickFill(label: string, price: number) {
     setItemName(label);
@@ -40,15 +44,14 @@ export default function QuickBillScreen() {
   }
 
   function handleAddToCart() {
-    if (!itemName.trim() || priceNum <= 0) return;
+    if (!itemName.trim() || !validPrice) return;
 
     addItem({
-      productId: `custom-${Date.now()}`,
-      productVariantId: undefined,
       name: itemName.trim(),
-      description: description.trim() || 'Quick bill item',
+      description: description.trim(),
       quantity,
-      unitPrice: total / quantity,
+      unitPrice: priceNum,
+      taxRate: gstRate,
       image: '📝',
     });
 
@@ -162,7 +165,7 @@ export default function QuickBillScreen() {
             </View>
             <View className="flex-row justify-between mb-1">
               <Text className="text-muted-foreground">GST ({gstRate}%)</Text>
-              <Text className="text-foreground font-medium">{formatCurrency(gstAmount)}</Text>
+              <Text className="text-foreground font-medium">{formatCurrency(taxAmount)}</Text>
             </View>
             <View className="flex-row justify-between mt-2 pt-2 border-t border-border">
               <Text className="text-foreground font-semibold">Total</Text>
@@ -178,7 +181,7 @@ export default function QuickBillScreen() {
       >
         <Button
           onPress={handleAddToCart}
-          disabled={!itemName.trim() || priceNum <= 0}
+          disabled={!itemName.trim() || !validPrice}
           className="bg-success"
           textClassName="text-lg"
         >

@@ -6,13 +6,23 @@ import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
-type CheckoutItem = { productId: string; productVariantId: string; quantity: number };
+type CheckoutItem = { quantity: number } & (
+  | { productId: string; productVariantId: string }
+  | { productId?: never; productVariantId?: never; description: string; unitPrice: number; taxRate?: number }
+);
 
 function isCheckoutItem(item: unknown): item is CheckoutItem {
-  return isRecord(item) &&
-    typeof item.productId === 'string' && !!item.productId &&
-    typeof item.productVariantId === 'string' && !!item.productVariantId &&
-    isNonNegativeNumber(item.quantity) && Number.isSafeInteger(item.quantity) && item.quantity > 0;
+  if (!isRecord(item) || !isNonNegativeNumber(item.quantity) ||
+    !Number.isSafeInteger(item.quantity) || item.quantity <= 0) return false;
+
+  if (item.productId !== undefined || item.productVariantId !== undefined) {
+    return typeof item.productId === 'string' && !!item.productId.trim() &&
+      typeof item.productVariantId === 'string' && !!item.productVariantId.trim();
+  }
+  return typeof item.description === 'string' && !!item.description.trim() &&
+    isNonNegativeNumber(item.unitPrice) &&
+    Number.isSafeInteger(Math.round(item.unitPrice * item.quantity * 100)) &&
+    (item.taxRate === undefined || isPercentage(item.taxRate));
 }
 
 function isPercentage(value: unknown): value is number {
@@ -29,7 +39,7 @@ export async function POST(request: Request) {
       return apiError('Select a valid customer or leave it blank.');
     }
     if (!Array.isArray(items) || !items.length || !items.every(isCheckoutItem)) {
-      return apiError('Add at least one item with a valid variant and quantity.');
+      return apiError('Add valid inventory or custom items with positive whole-number quantities.');
     }
     if (!isPercentage(discountPercent)) {
       return apiError('Discount percentage must be between 0 and 100.');
@@ -51,6 +61,18 @@ export async function POST(request: Request) {
       }>();
       const lineItems: ((typeof invoiceItems.$inferInsert) & { total: number; taxRate: number })[] = [];
       for (const item of items) {
+        if (item.productId === undefined) {
+          lineItems.push({
+            id: nanoid(),
+            invoiceId,
+            description: item.description.trim(),
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            total: roundMoney(item.unitPrice * item.quantity),
+            taxRate: item.taxRate ?? 0,
+          });
+          continue;
+        }
         const row = tx.select({ product: products, variant: productVariants })
           .from(productVariants)
           .innerJoin(products, eq(products.id, productVariants.productId))
@@ -88,6 +110,9 @@ export async function POST(request: Request) {
       }
 
       const { subtotal, discountAmount, taxRate, taxAmount, total } = invoiceTotals(lineItems, discountPercent);
+      if (![subtotal, taxAmount, total].every((amount) => Number.isSafeInteger(Math.round(amount * 100)))) {
+        return apiError('Invoice amounts are too large.');
+      }
 
       const sequence = tx.select({
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,

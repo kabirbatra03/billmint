@@ -1,5 +1,5 @@
 import type { CatalogProduct, VariantData } from '@/lib/merchant-data';
-import type { CartItem } from '@/store/cartStore';
+import type { NewCartItem } from '@/store/cartStore';
 import { productGstRate } from '@/lib/money';
 
 export function variantStock(variant: VariantData) {
@@ -25,7 +25,7 @@ export function catalogSummary(product: CatalogProduct) {
   };
 }
 
-export function cartLine(product: ReturnType<typeof catalogSummary>, variant: VariantData, quantity: number): Omit<CartItem, 'id' | 'total'> {
+export function cartLine(product: ReturnType<typeof catalogSummary>, variant: VariantData, quantity: number): NewCartItem {
   return {
     productId: product.id,
     productVariantId: variant.id,
