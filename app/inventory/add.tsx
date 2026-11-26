@@ -97,6 +97,10 @@ function ChipGroup<T extends string>({
   );
 }
 
+function splitVariantNames(names: string) {
+  return names.split(',').map((name) => name.trim());
+}
+
 export default function AddItemScreen() {
   const router = useRouter();
   const { sku: incomingSku, capturedAt } = useLocalSearchParams<{ sku?: string; capturedAt?: string }>();
@@ -115,7 +119,10 @@ export default function AddItemScreen() {
   const [category, setCategory] = useState<Category>('Kurtis');
   const [productType, setProductType] = useState<ProductType>('Free Size / Single');
   const [openingStock, setOpeningStock] = useState('');
-  const [variantQuantities, setVariantQuantities] = useState(() => new Map<string, string>());
+  const [variantDraft, setVariantDraft] = useState<{ names: string; quantities: string[] }>({
+    names: '',
+    quantities: [],
+  });
   const [unit, setUnit] = useState<Unit>('pcs');
   const [costPrice, setCostPrice] = useState('');
   const [sellingPrice, setSellingPrice] = useState('');
@@ -125,18 +132,34 @@ export default function AddItemScreen() {
   const [hsn, setHsn] = useState('');
   const [reorder, setReorder] = useState('');
   const [sku, setSku] = useState(() => incomingSku?.trim() ?? '');
-  const [variantNames, setVariantNames] = useState('');
   const cleanSku = sku.trim();
   const isSingle = productType === 'Free Size / Single';
+  const variantNames = splitVariantNames(variantDraft.names);
   const sizes = isSingle
-    ? [] : [...new Set(variantNames.split(',').map((name) => name.trim()).filter(Boolean))];
-  const generatedSizes = isSingle ? ['Default'] : sizes;
+    ? [] : variantNames.flatMap((name, index) =>
+      name && variantNames.indexOf(name) === index ? [{ name, index }] : []);
+  const generatedSizes = isSingle ? ['Default'] : sizes.map(({ name }) => name);
   const codes = cleanSku ? [cleanSku, ...generatedSizes.map((size) => `${cleanSku}-${size}`)] : [];
   const conflicts = codes.flatMap((code) => barcodeMatches(products ?? [], code).map(({ product }) => ({ code, product })));
 
   useEffect(() => {
     if (incomingSku !== undefined) setSku(incomingSku.trim());
   }, [incomingSku, capturedAt]);
+
+  const updateVariantNames = (names: string) => {
+    setVariantDraft((current) => {
+      const previousNames = splitVariantNames(current.names);
+      const nextNames = splitVariantNames(names);
+      const quantities = nextNames.map((name, index) => {
+        if (name && nextNames.indexOf(name) !== index) return '';
+        const previousIndex = name ? previousNames.indexOf(name) : -1;
+        if (previousIndex !== -1) return current.quantities[previousIndex] ?? '';
+        const previousName = previousNames[index];
+        return previousName && nextNames.includes(previousName) ? '' : current.quantities[index] ?? '';
+      });
+      return { names, quantities };
+    });
+  };
 
   const handleAiSend = () => {
     if (!aiInput.trim()) return;
@@ -161,7 +184,7 @@ export default function AddItemScreen() {
     const prices = [Number(costPrice), Number(sellingPrice)];
     const variants = isSingle
       ? [{ name: 'Default', stockQty: Number(openingStock) }]
-      : sizes.map((name) => ({ name, stockQty: Number(variantQuantities.get(name) ?? '') }));
+      : sizes.map(({ name, index }) => ({ name, stockQty: Number(variantDraft.quantities[index] ?? '') }));
     if (!prices.every((price) => Number.isFinite(price) && price >= 0) ||
       !variants.every(({ stockQty }) => Number.isSafeInteger(stockQty) && stockQty >= 0) ||
       (reorder.trim() && (!Number.isSafeInteger(Number(reorder)) || Number(reorder) < 0))) {
@@ -311,18 +334,21 @@ export default function AddItemScreen() {
                     label="Variants"
                     accessibilityLabel="Variants"
                     placeholder="e.g. S, M, L"
-                    value={variantNames}
-                    onChangeText={setVariantNames}
+                    value={variantDraft.names}
+                    onChangeText={updateVariantNames}
                   />
-                  {sizes.map((size) => (
+                  {sizes.map(({ name, index }) => (
                     <Input
-                      key={size}
-                      label={`Opening Stock — ${size}`}
-                      accessibilityLabel={`Opening Stock — ${size}`}
+                      key={name}
+                      label={`Opening Stock — ${name}`}
+                      accessibilityLabel={`Opening Stock — ${name}`}
                       placeholder="0"
                       keyboardType="number-pad"
-                      value={variantQuantities.get(size) ?? ''}
-                      onChangeText={(value) => setVariantQuantities((current) => new Map(current).set(size, value))}
+                      value={variantDraft.quantities[index] ?? ''}
+                      onChangeText={(value) => setVariantDraft((current) => ({
+                        ...current,
+                        quantities: current.quantities.map((quantity, slot) => slot === index ? value : quantity),
+                      }))}
                     />
                   ))}
                 </>
