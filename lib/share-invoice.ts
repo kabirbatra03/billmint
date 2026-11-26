@@ -10,7 +10,7 @@ export async function shareInvoice(html: string, invoiceNumber: string) {
   const directory = new Directory(file.parentDirectory, file.name.replace(/\.pdf$/, ''));
   directory.create();
   const filename = invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, '-');
-  file.move(new File(directory, `${filename}.pdf`));
+  await file.move(new File(directory, `${filename}.pdf`));
 
   await shareAsync(file.uri, {
     mimeType: 'application/pdf',
