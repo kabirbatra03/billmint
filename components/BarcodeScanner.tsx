@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Barcode, Camera, Close } from '@/components/ui/icons';
-import { matchBarcode } from '@/lib/barcode';
+import { barcodeMatches } from '@/lib/barcode';
 import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
@@ -84,7 +84,14 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
       return;
     }
 
-    const match = matchBarcode(products ?? [], code);
+    const matches = barcodeMatches(products ?? [], code);
+    if (matches.length > 1) {
+      blocked.current = true;
+      router.push({ pathname: '/scan/matches', params: { barcode: code } });
+      return;
+    }
+
+    const [match] = matches;
     if (!match) {
       blocked.current = true;
       setUnknownCode(code);

@@ -11,7 +11,7 @@ import { Barcode, Camera, Send, ChevronDown, ChevronRight, Sparkles } from '@/co
 import { colors } from '@/constants/colors';
 import { categories, type Category } from '@/constants/catalog';
 import { api } from '@/lib/api';
-import { matchBarcode } from '@/lib/barcode';
+import { barcodeMatches } from '@/lib/barcode';
 import { useProducts } from '@/lib/merchant-data';
 
 type TabMode = 'AI' | 'Form';
@@ -125,7 +125,12 @@ export default function AddItemScreen() {
   const [reorder, setReorder] = useState('');
   const [sku, setSku] = useState(() => incomingSku?.trim() ?? '');
   const [variantNames, setVariantNames] = useState('');
-  const existingProduct = matchBarcode(products ?? [], sku)?.product;
+  const cleanSku = sku.trim();
+  const sizes = productType === 'Free Size / Single'
+    ? [] : variantNames.split(',').map((name) => name.trim()).filter(Boolean);
+  const generatedSizes = productType === 'Free Size / Single' ? ['Default'] : [...new Set(sizes)];
+  const codes = cleanSku ? [cleanSku, ...generatedSizes.map((size) => `${cleanSku}-${size}`)] : [];
+  const conflicts = codes.flatMap((code) => barcodeMatches(products ?? [], code).map(({ product }) => ({ code, product })));
 
   useEffect(() => {
     if (incomingSku !== undefined) setSku(incomingSku.trim());
@@ -141,11 +146,9 @@ export default function AddItemScreen() {
   };
 
   const handleSave = async () => {
-    if (saving || existingProduct || loadingProducts) return;
+    if (saving || conflicts.length || loadingProducts) return;
     setError(undefined);
-    const sizes = productType === 'Free Size / Single'
-      ? [] : variantNames.split(',').map((name) => name.trim()).filter(Boolean);
-    if (!productName.trim() || !sku.trim()) {
+    if (!productName.trim() || !cleanSku) {
       setError('Enter a product name and SKU.');
       return;
     }
@@ -166,7 +169,7 @@ export default function AddItemScreen() {
       await api('/api/products', {
         method: 'POST',
         body: JSON.stringify({
-          name: productName.trim(), sku: sku.trim(), category, sizes,
+          name: productName.trim(), sku: cleanSku, category, sizes,
           stockQty: Number(openingStock), costPrice: Number(costPrice), sellingPrice: Number(sellingPrice),
           metadata: { productType, unit, gstRate, supplierName, hsn, ...(reorder.trim() ? { reorder: Number(reorder) } : {}) },
         }),
@@ -266,17 +269,19 @@ export default function AddItemScreen() {
                   <Barcode size={22} color={colors.light.primary} />
                 </Pressable>
               </View>
-              {existingProduct && (
-                <View className="gap-2 rounded-2xl bg-muted p-4">
-                  <Text accessibilityLiveRegion="polite" className="text-foreground">This code already belongs to {existingProduct.name}.</Text>
+              {conflicts.map(({ code, product }) => (
+                <View key={`${code}:${product.id}`} className="gap-2 rounded-2xl bg-muted p-4">
+                  <Text accessibilityLiveRegion="polite" className="text-foreground">
+                    {code === cleanSku ? 'This code' : `Code ${code}`} already belongs to {product.name}.
+                  </Text>
                   <Pressable
                     accessibilityRole="link"
-                    onPress={() => router.push({ pathname: '/product/[id]', params: { id: existingProduct.id } })}
+                    onPress={() => router.push({ pathname: '/product/[id]', params: { id: product.id } })}
                   >
                     <Text className="text-primary font-semibold">View existing product</Text>
                   </Pressable>
                 </View>
-              )}
+              ))}
 
               <View className="gap-2">
                 <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
@@ -393,7 +398,7 @@ export default function AddItemScreen() {
           {error && <Text className="text-destructive text-sm mb-2">{error}</Text>}
           <Button
             onPress={mode === 'Form' ? handleSave : () => setMode('Form')}
-            disabled={mode === 'Form' && (Boolean(existingProduct) || loadingProducts)}
+            disabled={mode === 'Form' && (conflicts.length > 0 || loadingProducts)}
             loading={saving}
             className="bg-success rounded-full"
           >

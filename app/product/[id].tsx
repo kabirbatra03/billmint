@@ -12,12 +12,12 @@ import { useCartStore } from '@/store/cartStore';
 
 export default function ProductDetailScreen() {
   const router = useRouter();
-  const { id, mode } = useLocalSearchParams<{ id: string; mode?: string }>();
+  const { id, mode, variantId: initialVariantId } = useLocalSearchParams<{ id: string; mode?: string; variantId?: string }>();
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
 
   const { data, error, loading } = useProduct(id);
-  const [variantId, setVariantId] = useState<string>();
+  const [variantId, setVariantId] = useState(initialVariantId);
   const [quantity, setQuantity] = useState(1);
   const items = useCartStore((s) => s.items);
 

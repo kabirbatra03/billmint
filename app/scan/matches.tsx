@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Search } from '@/components/ui/icons';
 import { formatCurrency, calculateMargin } from '@/constants/catalog';
 import { catalogSummary } from '@/lib/catalog';
-import { matchBarcode } from '@/lib/barcode';
+import { barcodeMatches } from '@/lib/barcode';
 import { useProducts } from '@/lib/merchant-data';
 
 const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'];
@@ -23,12 +23,10 @@ export default function MatchesScreen() {
   const { data, loading, error } = useProducts();
   const products = data ?? [];
   const isBarcode = Boolean(barcode?.trim());
-  const matchedProduct = barcode ? matchBarcode(products, barcode)?.product : undefined;
+  const matches = barcode ? barcodeMatches(products, barcode) : [];
 
   const filteredProducts = isBarcode
-    ? matchedProduct
-      ? [catalogSummary(matchedProduct)]
-      : []
+    ? matches.map(({ product }) => catalogSummary(product))
     : products.map(catalogSummary).filter((p) => {
         const matchesQuery =
           query.trim() === '' ||
@@ -39,7 +37,11 @@ export default function MatchesScreen() {
       });
 
   function handleSelect(productId: string) {
-    router.push(`/product/${productId}?mode=scan`);
+    const variantId = matches.find(({ product }) => product.id === productId)?.variant?.id;
+    router.push({
+      pathname: '/product/[id]',
+      params: { id: productId, mode: 'scan', ...(variantId ? { variantId } : {}) },
+    });
   }
 
   return (
@@ -54,12 +56,18 @@ export default function MatchesScreen() {
       />
 
       <View className="px-4 pt-4 gap-4">
-        <Input
-          placeholder="Search by name or SKU..."
-          value={query}
-          onChangeText={setQuery}
-          leftIcon={<Search size={18} color="#94a3b8" />}
-        />
+        {isBarcode ? (
+          <Text className="text-muted-foreground">
+            {matches.length > 1 ? `More than one product matches code ${barcode}. Choose the correct product.` : `Code: ${barcode}`}
+          </Text>
+        ) : (
+          <Input
+            placeholder="Search by name or SKU..."
+            value={query}
+            onChangeText={setQuery}
+            leftIcon={<Search size={18} color="#94a3b8" />}
+          />
+        )}
 
         {!isBarcode && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
@@ -123,7 +131,9 @@ export default function MatchesScreen() {
                     )}
                   </View>
 
-                  <Text className="text-muted-foreground text-sm">{product.sku}</Text>
+                  <Text className="text-muted-foreground text-sm">
+                    {matches.find((match) => match.product.id === product.id)?.variant?.sku ?? product.sku}
+                  </Text>
 
                   <View className="flex-row items-center gap-2 mt-1">
                     <Badge variant="secondary">{product.category}</Badge>
@@ -147,7 +157,7 @@ export default function MatchesScreen() {
                       }`}
                     >
                       <Text className={`text-sm font-semibold ${isBarcode ? 'text-primary-foreground' : 'text-primary'}`}>
-                        {isBarcode ? 'Add' : '+ Size'}
+                        {isBarcode ? 'Select' : '+ Size'}
                       </Text>
                     </Pressable>
                   </View>
