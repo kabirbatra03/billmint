@@ -26,10 +26,8 @@ const amount = String.raw`(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)(?!\d|[.,]\d)`;
 const currency = String.raw`(?:₹|rs\.?\s*)`;
 const priceLabel = String.raw`cost(?:\s+price)?|selling\s+price|selling|sell|mrp|price`;
 const purchasePriceLabel = String.raw`(?:bought|purchased?)\s+at`;
-const labelledPrice = new RegExp([
-  String.raw`\b(${priceLabel}|${purchasePriceLabel})\b(?:\s+(?:at|of|for))?\s*[:=]?\s*(?:${currency})?\s*${amount}(?:\s+each\b)?`,
-  String.raw`(?:\bat\s+)?${currency}\s*${amount}\s*(${priceLabel})\b`,
-].join('|'), 'i');
+const prefixPrice = new RegExp(String.raw`\b(${priceLabel}|${purchasePriceLabel})\b(?:\s+(?:at|of|for))?\s*[:=]?\s*(?:${currency})?\s*${amount}(?:\s+each\b)?`, 'gi');
+const suffixPrice = new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}\s*(${priceLabel})\b`, 'gi');
 const size = String.raw`(?:XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|free\s+size)\b`;
 const sizeEntry = String.raw`${size}(?:\s*[:=]\s*(\d+)\b)?`;
 
@@ -41,6 +39,37 @@ function priceValue(raw?: string) {
 function stockValue(raw?: string) {
   const value = raw === undefined ? NaN : Number(raw.replace(/,/g, ''));
   return Number.isSafeInteger(value) ? value : undefined;
+}
+
+function* matchLabelledPrices(input: string) {
+  const candidates = [
+    ...Array.from(input.matchAll(prefixPrice), ({ 0: text, 1: label, 2: raw, index: start }) =>
+      ({ start, end: start + text.length, label, raw, forward: true })),
+    ...Array.from(input.matchAll(suffixPrice), ({ 0: text, 1: raw, 2: label, index: start }) =>
+      ({ start, end: start + text.length, label, raw, forward: false })),
+  ].sort((a, b) => a.start - b.start);
+
+  const pairWeight = candidates.length + 1;
+  const best = new Array<number>(candidates.length + 1).fill(0);
+  const chosen = new Map<number, number>();
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const { end, forward } = candidates[i];
+    let next = i + 1;
+    while (next < candidates.length && candidates[next].start < end) next++;
+    const score = pairWeight + Number(forward) + best[next];
+    best[i] = Math.max(score, best[i + 1]);
+    if (score === best[i]) chosen.set(i, next);
+  }
+
+  for (let i = 0; i < candidates.length;) {
+    const next = chosen.get(i);
+    if (next === undefined) {
+      i++;
+    } else {
+      yield candidates[i];
+      i = next;
+    }
+  }
 }
 
 export function parseInventoryDescription(input: string): InventoryDescription | null {
@@ -56,15 +85,19 @@ export function parseInventoryDescription(input: string): InventoryDescription |
   let mrp: number | undefined;
   let sellingPrice: number | undefined;
   let genericPrice: number | undefined;
-  for (let match = take(labelledPrice); match; match = take(labelledPrice)) {
-    const [, prefix, afterLabel, beforeLabel, suffix] = match;
-    const label = (prefix ?? suffix).toLowerCase();
-    const price = priceValue(afterLabel ?? beforeLabel);
+  let priceEnd = 0;
+  const unlabelledParts: string[] = [];
+  for (const { start, end, label: matchedLabel, raw } of matchLabelledPrices(rest)) {
+    unlabelledParts.push(rest.slice(priceEnd, start));
+    priceEnd = end;
+    const label = matchedLabel.toLowerCase();
+    const price = priceValue(raw);
     if (/^(?:cost\b|bought\b|purchased?\b)/.test(label)) costPrice ??= price;
     else if (label === 'mrp') mrp ??= price;
     else if (label === 'price') genericPrice ??= price;
     else sellingPrice ??= price;
   }
+  rest = [...unlabelledParts, rest.slice(priceEnd)].join(' ; ');
   sellingPrice ??= genericPrice ?? priceValue(take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}(?:\s+each\b)?`, 'i'))?.[1]);
 
   const sizeText = take(new RegExp(String.raw`\b(?:in\s+)?sizes?\b\s*[:=]?\s*(${sizeEntry}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*/\s*|\s+)${sizeEntry})*)`, 'i'))?.[1];
