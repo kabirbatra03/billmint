@@ -2,6 +2,7 @@ import { db } from '@/db/client';
 import { customers, invoiceItems, invoices, products, productVariants, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
+import { discountTotals, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
@@ -16,10 +17,6 @@ function isCheckoutItem(item: unknown): item is CheckoutItem {
 
 function isPercentage(value: unknown): value is number {
   return isNonNegativeNumber(value) && value <= 100;
-}
-
-function roundMoney(value: number) {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 export async function POST(request: Request) {
@@ -90,8 +87,7 @@ export async function POST(request: Request) {
       }
 
       const subtotal = roundMoney(lineItems.reduce((sum, item) => sum + (item.total ?? 0), 0));
-      const discountAmount = roundMoney(subtotal * discountPercent / 100);
-      const afterDiscount = roundMoney(subtotal - discountAmount);
+      const { discountAmount, afterDiscount } = discountTotals(subtotal, discountPercent);
       const taxAmount = roundMoney(afterDiscount * taxRate / 100);
       const total = roundMoney(afterDiscount + taxAmount);
 

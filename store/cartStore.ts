@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { discountTotals, roundMoney } from '@/lib/money';
 
 export interface CartItem {
   id: string;
@@ -37,14 +38,14 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   addItem: (item) => {
     const id = `${item.productId}-${item.productVariantId ?? 'default'}-${Date.now()}`;
-    const total = item.quantity * item.unitPrice;
+    const total = roundMoney(item.quantity * item.unitPrice);
     set((state) => ({ items: [...state.items, { ...item, id, total }] }));
   },
 
   updateQuantity: (id, quantity) => {
     set((state) => ({
       items: state.items.map((item) =>
-        item.id === id ? { ...item, quantity, total: quantity * item.unitPrice } : item
+        item.id === id ? { ...item, quantity, total: roundMoney(quantity * item.unitPrice) } : item
       ),
     }));
   },
@@ -59,10 +60,6 @@ export const useCartStore = create<CartState>((set, get) => ({
   setDiscount: (percent) => set({ discountPercent: percent }),
   setSendVia: (via) => set({ sendVia: via }),
 
-  subtotal: () => get().items.reduce((sum, item) => sum + item.total, 0),
-  total: () => {
-    const subtotal = get().subtotal();
-    const discount = (subtotal * get().discountPercent) / 100;
-    return subtotal - discount;
-  },
+  subtotal: () => roundMoney(get().items.reduce((sum, item) => sum + item.total, 0)),
+  total: () => discountTotals(get().subtotal(), get().discountPercent).afterDiscount,
 }));
