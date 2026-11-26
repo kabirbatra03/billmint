@@ -115,6 +115,7 @@ export default function AddItemScreen() {
   const [category, setCategory] = useState<Category>('Kurtis');
   const [productType, setProductType] = useState<ProductType>('Free Size / Single');
   const [openingStock, setOpeningStock] = useState('');
+  const [variantQuantities, setVariantQuantities] = useState(() => new Map<string, string>());
   const [unit, setUnit] = useState<Unit>('pcs');
   const [costPrice, setCostPrice] = useState('');
   const [sellingPrice, setSellingPrice] = useState('');
@@ -126,9 +127,10 @@ export default function AddItemScreen() {
   const [sku, setSku] = useState(() => incomingSku?.trim() ?? '');
   const [variantNames, setVariantNames] = useState('');
   const cleanSku = sku.trim();
-  const sizes = productType === 'Free Size / Single'
-    ? [] : variantNames.split(',').map((name) => name.trim()).filter(Boolean);
-  const generatedSizes = productType === 'Free Size / Single' ? ['Default'] : [...new Set(sizes)];
+  const isSingle = productType === 'Free Size / Single';
+  const sizes = isSingle
+    ? [] : [...new Set(variantNames.split(',').map((name) => name.trim()).filter(Boolean))];
+  const generatedSizes = isSingle ? ['Default'] : sizes;
   const codes = cleanSku ? [cleanSku, ...generatedSizes.map((size) => `${cleanSku}-${size}`)] : [];
   const conflicts = codes.flatMap((code) => barcodeMatches(products ?? [], code).map(({ product }) => ({ code, product })));
 
@@ -152,14 +154,16 @@ export default function AddItemScreen() {
       setError('Enter a product name and SKU.');
       return;
     }
-    if (productType !== 'Free Size / Single' && !sizes.length) {
+    if (!isSingle && !sizes.length) {
       setError('Enter at least one variant.');
       return;
     }
     const prices = [Number(costPrice), Number(sellingPrice)];
-    const stock = Number(openingStock);
+    const variants = isSingle
+      ? [{ name: 'Default', stockQty: Number(openingStock) }]
+      : sizes.map((name) => ({ name, stockQty: Number(variantQuantities.get(name) ?? '') }));
     if (!prices.every((price) => Number.isFinite(price) && price >= 0) ||
-      !Number.isSafeInteger(stock) || stock < 0 ||
+      !variants.every(({ stockQty }) => Number.isSafeInteger(stockQty) && stockQty >= 0) ||
       (reorder.trim() && (!Number.isSafeInteger(Number(reorder)) || Number(reorder) < 0))) {
       setError('Enter valid prices and whole-number stock quantities.');
       return;
@@ -169,8 +173,8 @@ export default function AddItemScreen() {
       await api('/api/products', {
         method: 'POST',
         body: JSON.stringify({
-          name: productName.trim(), sku: cleanSku, category, sizes,
-          stockQty: Number(openingStock), costPrice: Number(costPrice), sellingPrice: Number(sellingPrice),
+          name: productName.trim(), sku: cleanSku, category, variants,
+          costPrice: Number(costPrice), sellingPrice: Number(sellingPrice),
           metadata: { productType, unit, gstRate, supplierName, hsn, ...(reorder.trim() ? { reorder: Number(reorder) } : {}) },
         }),
       });
@@ -301,19 +305,40 @@ export default function AddItemScreen() {
                 <ChipGroup options={productTypes} value={productType} onChange={setProductType} />
               </View>
 
-              {productType !== 'Free Size / Single' && (
-                <Input label="Variants" placeholder="e.g. S, M, L" value={variantNames} onChangeText={setVariantNames} />
+              {!isSingle && (
+                <>
+                  <Input
+                    label="Variants"
+                    accessibilityLabel="Variants"
+                    placeholder="e.g. S, M, L"
+                    value={variantNames}
+                    onChangeText={setVariantNames}
+                  />
+                  {sizes.map((size) => (
+                    <Input
+                      key={size}
+                      label={`Opening Stock — ${size}`}
+                      accessibilityLabel={`Opening Stock — ${size}`}
+                      placeholder="0"
+                      keyboardType="number-pad"
+                      value={variantQuantities.get(size) ?? ''}
+                      onChangeText={(value) => setVariantQuantities((current) => new Map(current).set(size, value))}
+                    />
+                  ))}
+                </>
               )}
 
               <View className="flex-row gap-3">
-                <Input
-                  label="Opening Stock"
-                  placeholder="0"
-                  keyboardType="number-pad"
-                  value={openingStock}
-                  onChangeText={setOpeningStock}
-                  containerClassName="flex-1"
-                />
+                {isSingle && (
+                  <Input
+                    label="Opening Stock"
+                    placeholder="0"
+                    keyboardType="number-pad"
+                    value={openingStock}
+                    onChangeText={setOpeningStock}
+                    containerClassName="flex-1"
+                  />
+                )}
                 <View className="flex-1 gap-2">
                   <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                     Unit
