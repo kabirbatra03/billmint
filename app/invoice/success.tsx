@@ -50,6 +50,22 @@ export default function InvoiceSuccessScreen() {
                   </View>
                 );
               })}
+              <View className="gap-1 border-t border-border pt-3">
+                <View className="flex-row justify-between">
+                  <Text className="text-muted-foreground">Subtotal</Text>
+                  <Text className="text-foreground">{formatCurrency(invoice.subtotal)}</Text>
+                </View>
+                {typeof invoice.metadata?.discountAmount === 'number' && invoice.metadata.discountAmount > 0 && (
+                  <View className="flex-row justify-between">
+                    <Text className="text-muted-foreground">Discount</Text>
+                    <Text className="text-foreground">−{formatCurrency(invoice.metadata.discountAmount)}</Text>
+                  </View>
+                )}
+                <View className="flex-row justify-between">
+                  <Text className="text-muted-foreground">GST</Text>
+                  <Text className="text-foreground">{formatCurrency(invoice.taxAmount)}</Text>
+                </View>
+              </View>
               <View className="flex-row justify-between border-t border-border pt-3">
                 <Text className="text-foreground font-bold">Total</Text>
                 <Text className="text-primary text-xl font-bold">{formatCurrency(invoice.total)}</Text>

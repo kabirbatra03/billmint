@@ -1,5 +1,6 @@
 import type { CatalogProduct, VariantData } from '@/lib/merchant-data';
 import type { CartItem } from '@/store/cartStore';
+import { productGstRate } from '@/lib/money';
 
 export function variantStock(variant: VariantData) {
   const qty = variant.metadata?.stockQty;
@@ -33,6 +34,7 @@ export function cartLine(product: ReturnType<typeof catalogSummary>, variant: Va
     size: variant.name === 'Default' ? undefined : variant.name,
     quantity,
     unitPrice: variant.price,
+    taxRate: productGstRate(product.metadata?.gstRate),
     image: product.imageEmoji,
   };
 }

@@ -11,11 +11,13 @@ import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { api } from '@/lib/api';
 import { useCustomers } from '@/lib/merchant-data';
+import { invoiceTotals } from '@/lib/money';
 
 export default function InvoiceReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { items, customerId, discountPercent, setDiscount, subtotal, total, clearCart } = useCartStore();
+  const { items, customerId, discountPercent, setDiscount, clearCart } = useCartStore();
+  const { subtotal, taxAmount, total } = invoiceTotals(items, discountPercent);
 
   const { data: customers, loading: loadingCustomers, error: customerError } = useCustomers();
   const customer = customers?.find((c) => c.id === customerId);
@@ -111,7 +113,7 @@ export default function InvoiceReviewScreen() {
             <View className="flex-row justify-between items-center">
               <Text className="text-muted-foreground text-sm">Subtotal</Text>
               <Text className="text-foreground font-semibold text-sm">
-                {formatCurrency(subtotal())}
+                {formatCurrency(subtotal)}
               </Text>
             </View>
 
@@ -131,9 +133,14 @@ export default function InvoiceReviewScreen() {
               </View>
             </View>
 
+            <View className="flex-row justify-between items-center">
+              <Text className="text-muted-foreground text-sm">GST</Text>
+              <Text className="text-foreground font-semibold text-sm">{formatCurrency(taxAmount)}</Text>
+            </View>
+
             <View className="flex-row justify-between items-center pt-2 border-t border-border">
               <Text className="text-foreground font-bold text-base">Total</Text>
-              <Text className="text-primary font-bold text-xl">{formatCurrency(total())}</Text>
+              <Text className="text-primary font-bold text-xl">{formatCurrency(total)}</Text>
             </View>
           </View>
         </Card>
@@ -148,7 +155,7 @@ export default function InvoiceReviewScreen() {
         style={{ paddingBottom: insets.bottom + 16 }}
       >
         <Button onPress={handleGenerate} disabled={!items.length || missingVariant || !validDiscount || Boolean(customerId && !customer)} loading={generating} variant="success" size="lg" className="w-full">
-          Save Invoice · {formatCurrency(total())}
+          Save Invoice · {formatCurrency(total)}
         </Button>
       </View>
     </ScreenWrapper>

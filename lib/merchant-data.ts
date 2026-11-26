@@ -8,7 +8,7 @@ type ProductData = Pick<Product, 'id' | 'name' | 'sku' | 'description' | 'metada
 export type VariantData = Pick<ProductVariant, 'id' | 'name' | 'sku' | 'price' | 'cost' | 'metadata'>;
 export type CatalogProduct = ProductData & { variants: VariantData[] };
 export type CustomerData = Pick<Customer, 'id' | 'name' | 'phone'>;
-export type InvoiceData = Pick<Invoice, 'id' | 'invoiceNumber' | 'status' | 'total'> & {
+export type InvoiceData = Pick<Invoice, 'id' | 'invoiceNumber' | 'status' | 'subtotal' | 'taxAmount' | 'total' | 'metadata'> & {
   issueDate: string;
   customer: CustomerData | null;
   items: Pick<InvoiceItem, 'id' | 'description' | 'quantity' | 'unitPrice' | 'total' | 'metadata'>[];

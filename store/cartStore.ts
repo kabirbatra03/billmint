@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { discountTotals, roundMoney } from '@/lib/money';
+import { invoiceTotals, roundMoney } from '@/lib/money';
 
 export interface CartItem {
   id: string;
@@ -10,6 +10,7 @@ export interface CartItem {
   size?: string;
   quantity: number;
   unitPrice: number;
+  taxRate?: number;
   total: number;
   image?: string;
 }
@@ -61,5 +62,5 @@ export const useCartStore = create<CartState>((set, get) => ({
   setSendVia: (via) => set({ sendVia: via }),
 
   subtotal: () => roundMoney(get().items.reduce((sum, item) => sum + item.total, 0)),
-  total: () => discountTotals(get().subtotal(), get().discountPercent).afterDiscount,
+  total: () => invoiceTotals(get().items, get().discountPercent).total,
 }));

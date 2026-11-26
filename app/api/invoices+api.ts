@@ -2,7 +2,7 @@ import { db } from '@/db/client';
 import { customers, invoiceItems, invoices, products, productVariants, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
-import { discountTotals, roundMoney } from '@/lib/money';
+import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
@@ -24,15 +24,15 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const { customerId = null, items, taxRate = 0, discountPercent = 0 } = await readBody(request);
+    const { customerId = null, items, discountPercent = 0 } = await readBody(request);
     if (customerId !== null && (typeof customerId !== 'string' || !customerId)) {
       return apiError('Select a valid customer or leave it blank.');
     }
     if (!Array.isArray(items) || !items.length || !items.every(isCheckoutItem)) {
       return apiError('Add at least one item with a valid variant and quantity.');
     }
-    if (!isPercentage(discountPercent) || !isPercentage(taxRate)) {
-      return apiError('Discount and tax percentages must be between 0 and 100.');
+    if (!isPercentage(discountPercent)) {
+      return apiError('Discount percentage must be between 0 and 100.');
     }
 
     return db.transaction((tx) => {
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
         available: number;
         sold: number;
       }>();
-      const lineItems: (typeof invoiceItems.$inferInsert)[] = [];
+      const lineItems: ((typeof invoiceItems.$inferInsert) & { total: number; taxRate: number })[] = [];
       for (const item of items) {
         const row = tx.select({ product: products, variant: productVariants })
           .from(productVariants)
@@ -82,14 +82,12 @@ export async function POST(request: Request) {
           quantity: item.quantity,
           unitPrice: row.variant.price,
           total: roundMoney(row.variant.price * item.quantity),
+          taxRate: productGstRate(row.product.metadata?.gstRate),
           metadata: { size: metadata.size ?? row.variant.name },
         });
       }
 
-      const subtotal = roundMoney(lineItems.reduce((sum, item) => sum + (item.total ?? 0), 0));
-      const { discountAmount, afterDiscount } = discountTotals(subtotal, discountPercent);
-      const taxAmount = roundMoney(afterDiscount * taxRate / 100);
-      const total = roundMoney(afterDiscount + taxAmount);
+      const { subtotal, discountAmount, taxRate, taxAmount, total } = invoiceTotals(lineItems, discountPercent);
 
       const sequence = tx.select({
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
@@ -110,7 +108,10 @@ export async function POST(request: Request) {
         total,
         metadata: { discountPercent, discountAmount },
       }).run();
-      tx.insert(invoiceItems).values(lineItems).run();
+      tx.insert(invoiceItems).values(lineItems.map(({ taxRate, ...line }) => ({
+        ...line,
+        metadata: { ...line.metadata, taxRate },
+      }))).run();
       for (const [variantId, { metadata, available, sold }] of changes) {
         tx.update(productVariants)
           .set({ metadata: { ...metadata, stockQty: available - sold }, updatedAt: now })
