@@ -8,12 +8,10 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Search, Plus, Minus } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
-import { categories, products, type Category } from '@/constants/mockData';
+import { categories, formatCurrency, type Category } from '@/constants/catalog';
+import { cartLine, catalogSummary, variantStock } from '@/lib/catalog';
+import { useProducts } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
-
-function formatCurrency(amount: number) {
-  return `₹${amount.toLocaleString('en-IN')}`;
-}
 
 function CategoryChip({
   label,
@@ -42,6 +40,9 @@ export default function ProductSearchScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
+  const cartItems = useCartStore((s) => s.items);
+  const { data, loading, error } = useProducts();
+  const products = useMemo(() => (data ?? []).map(catalogSummary), [data]);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<Category>('All');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -56,52 +57,34 @@ export default function ProductSearchScreen() {
         product.sku.toLowerCase().includes(query);
       return matchesCategory && matchesSearch;
     });
-  }, [search, activeCategory]);
+  }, [products, search, activeCategory]);
 
-  const selectedItems = useMemo(() => {
-    return Object.entries(quantities)
-      .filter(([, qty]) => qty > 0)
-      .map(([productId, quantity]) => {
-        const product = products.find((p) => p.id === productId);
-        return {
-          productId,
-          quantity,
-          product,
-          total: (product?.sellingPrice ?? 0) * quantity,
-        };
-      });
-  }, [quantities]);
+  const availableByVariant = new Map(products.flatMap((product) =>
+    product.variants.map((variant) => {
+      const inCart = cartItems.filter((item) => item.productVariantId === variant.id)
+        .reduce((sum, item) => sum + item.quantity, 0);
+      return [variant.id, Math.max(0, variantStock(variant) - inCart)] as const;
+    }),
+  ));
+  const selectedItems = products.flatMap((product) => product.variants.flatMap((variant) => {
+    const quantity = Math.min(quantities[variant.id] ?? 0, availableByVariant.get(variant.id) ?? 0);
+    return quantity > 0 ? [cartLine(product, variant, quantity)] : [];
+  }));
 
-  const totalSelected = selectedItems.reduce((sum, item) => sum + item.total, 0);
+  const totalSelected = selectedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const selectedCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
 
-  const updateQty = (productId: string, delta: number) => {
-    setQuantities((prev) => {
-      const next = { ...prev };
-      const current = next[productId] ?? 0;
-      const updated = Math.max(0, current + delta);
-      if (updated === 0) {
-        delete next[productId];
-      } else {
-        next[productId] = updated;
-      }
-      return next;
-    });
+  const updateQty = (variantId: string, delta: number) => {
+    const available = availableByVariant.get(variantId) ?? 0;
+    setQuantities((prev) => ({
+      ...prev,
+      [variantId]: Math.max(0, Math.min(available, Math.min(prev[variantId] ?? 0, available) + delta)),
+    }));
   };
 
   const handleAddToCart = () => {
-    selectedItems.forEach((item) => {
-      if (!item.product) return;
-      addItem({
-        productId: item.product.id,
-        name: item.product.name,
-        description: `${item.product.sku} · ${item.product.category}`,
-        quantity: item.quantity,
-        unitPrice: item.product.sellingPrice,
-        image: item.product.imageEmoji,
-      });
-    });
-    router.push('/(tabs)/cart' as any);
+    selectedItems.forEach(addItem);
+    router.dismissTo('/(tabs)/cart');
   };
 
   return (
@@ -137,11 +120,17 @@ export default function ProductSearchScreen() {
           </ScrollView>
 
           <View className="gap-3">
-            {filteredProducts.map((product) => {
-              const qty = quantities[product.id] ?? 0;
+            {!filteredProducts.length && (
+              <Text className="text-muted-foreground text-center p-4">
+                {error ?? (loading ? 'Loading products…' : 'No matching products.')}
+              </Text>
+            )}
+            {filteredProducts.flatMap((product) => product.variants.map((variant) => {
+              const available = availableByVariant.get(variant.id) ?? 0;
+              const qty = Math.min(quantities[variant.id] ?? 0, available);
               return (
                 <View
-                  key={product.id}
+                  key={variant.id}
                   className="flex-row items-center gap-3 bg-card rounded-2xl border border-border p-3"
                 >
                   <View className="w-14 h-14 rounded-xl bg-muted items-center justify-center">
@@ -150,21 +139,21 @@ export default function ProductSearchScreen() {
                   <View className="flex-1 gap-1">
                     <Text className="text-sm font-semibold text-foreground">{product.name}</Text>
                     <Text className="text-xs text-muted-foreground">
-                      {product.sku} · {product.category}
+                      {product.sku} · {variant.name} · {available} available
                     </Text>
                     <Text className="text-sm font-bold text-primary">
-                      {formatCurrency(product.sellingPrice)}
+                      {formatCurrency(variant.price)}
                     </Text>
                   </View>
                   <View className="items-end gap-1">
                     {qty > 0 && (
                       <Text className="text-xs text-muted-foreground">
-                        {formatCurrency(product.sellingPrice * qty)}
+                        {formatCurrency(variant.price * qty)}
                       </Text>
                     )}
                     <View className="flex-row items-center gap-2">
                       <Pressable
-                        onPress={() => updateQty(product.id, -1)}
+                        onPress={() => updateQty(variant.id, -1)}
                         className="w-8 h-8 rounded-full bg-muted items-center justify-center active:opacity-80"
                       >
                         <Minus size={16} color={colors.light.foreground} />
@@ -173,7 +162,8 @@ export default function ProductSearchScreen() {
                         {qty}
                       </Text>
                       <Pressable
-                        onPress={() => updateQty(product.id, 1)}
+                        disabled={qty >= available}
+                        onPress={() => updateQty(variant.id, 1)}
                         className="w-8 h-8 rounded-full bg-primary items-center justify-center active:opacity-80"
                       >
                         <Plus size={16} color="#fff" />
@@ -182,7 +172,7 @@ export default function ProductSearchScreen() {
                   </View>
                 </View>
               );
-            })}
+            }))}
           </View>
         </ScrollView>
 

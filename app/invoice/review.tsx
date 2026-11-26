@@ -1,32 +1,32 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { View, Text, Pressable, TextInput } from 'react-native';
+import { View, Text, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { Check, WhatsApp, Mail, Message } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { useCartStore } from '@/store/cartStore';
-import { customers, formatCurrency } from '@/constants/mockData';
-
-const sendOptions = [
-  { key: 'whatsapp' as const, label: 'WhatsApp', icon: WhatsApp, color: '#16a34a', bgColor: '#f0fdf4' },
-  { key: 'email' as const, label: 'Email', icon: Mail, color: '#0d9488', bgColor: '#f0fdfa' },
-  { key: 'sms' as const, label: 'SMS', icon: Message, color: '#d97706', bgColor: '#fffbeb' },
-];
+import { formatCurrency } from '@/constants/catalog';
+import { api } from '@/lib/api';
+import { useCustomers } from '@/lib/merchant-data';
+import { invoiceTotals } from '@/lib/money';
 
 export default function InvoiceReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { items, customerId, discountPercent, setDiscount, sendVia, setSendVia, subtotal, total } = useCartStore();
+  const { items, customerId, discountPercent, setDiscount, clearCart } = useCartStore();
+  const { subtotal, taxAmount, total } = invoiceTotals(items, discountPercent);
 
-  const customer = customers.find((c) => c.id === customerId) ?? null;
+  const { data: customers, loading: loadingCustomers, error: customerError } = useCustomers();
+  const customer = customers?.find((c) => c.id === customerId);
+  const customerName = customerId ? customer?.name ?? 'Selected customer' : 'Walk-in customer';
   const [discountInput, setDiscountInput] = useState(discountPercent > 0 ? String(discountPercent) : '');
   const [generating, setGenerating] = useState(false);
 
-  const invoiceNumber = `INV-${Date.now().toString().slice(-6)}`;
+  const [error, setError] = useState<string>();
+  const validDiscount = Number.isFinite(Number(discountInput)) && Number(discountInput) >= 0 && Number(discountInput) <= 100;
 
   function handleDiscountChange(value: string) {
     setDiscountInput(value);
@@ -37,32 +37,29 @@ export default function InvoiceReviewScreen() {
   }
 
   async function handleGenerate() {
+    if (generating || !items.length || !validDiscount || (customerId && !customer)) return;
     setGenerating(true);
+    setError(undefined);
     try {
-      const res = await fetch('/api/invoices', {
+      const { id } = await api<{ id: string; invoiceNumber: string }>('/api/invoices', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customerId: customer?.id ?? 'walk-in',
-          items,
-          subtotal: subtotal(),
-          taxRate: 0,
-          taxAmount: 0,
-          total: total(),
+          customerId,
+          items: items.map((item) => item.productId !== undefined
+            ? { productId: item.productId, productVariantId: item.productVariantId, quantity: item.quantity }
+            : {
+                description: item.description ? `${item.name} — ${item.description}` : item.name,
+                unitPrice: item.unitPrice,
+                quantity: item.quantity,
+                taxRate: item.taxRate,
+              }),
           discountPercent,
-          sendVia,
         }),
       });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Failed to create invoice');
-
-      router.push({
-        pathname: '/invoice/success',
-        params: { invoiceNumber: data.invoiceNumber, total: String(total()), customerName: customer?.name ?? 'Customer' },
-      });
-    } catch (err: any) {
-      alert(err?.message ?? 'Invoice creation failed');
+      clearCart();
+      router.replace({ pathname: '/invoice/success', params: { id } });
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not save invoice.');
     } finally {
       setGenerating(false);
     }
@@ -78,24 +75,26 @@ export default function InvoiceReviewScreen() {
           <View className="flex-row items-center gap-3">
             <View className="w-12 h-12 rounded-full bg-primary-light items-center justify-center">
               <Text className="text-primary text-lg font-bold">
-                {customer?.name ? customer.name.charAt(0).toUpperCase() : 'W'}
+                {customerName.charAt(0).toUpperCase()}
               </Text>
             </View>
             <View className="flex-1">
               <Text className="text-foreground font-bold text-base">
-                {customer?.name ?? 'Walk-in customer'}
+                {customerName}
               </Text>
               <Text className="text-muted-foreground text-sm">
-                {customer?.phone ?? 'No phone'}
+                {customerId && !customer
+                  ? customerError ?? (loadingCustomers ? 'Loading customer…' : 'Customer not found. Choose again.')
+                  : customer?.phone ?? 'No phone'}
               </Text>
             </View>
-            <Text className="text-muted-foreground text-xs font-medium">{invoiceNumber}</Text>
           </View>
 
           <View className="h-px bg-border" />
 
           {/* Items */}
           <View className="gap-3">
+            {!items.length && <Text className="text-muted-foreground">No items in this invoice.</Text>}
             {items.map((item) => (
               <View key={item.id} className="flex-row items-center gap-3">
                 <Text className="text-2xl">{item.image ?? '📦'}</Text>
@@ -120,7 +119,7 @@ export default function InvoiceReviewScreen() {
             <View className="flex-row justify-between items-center">
               <Text className="text-muted-foreground text-sm">Subtotal</Text>
               <Text className="text-foreground font-semibold text-sm">
-                {formatCurrency(subtotal())}
+                {formatCurrency(subtotal)}
               </Text>
             </View>
 
@@ -140,63 +139,28 @@ export default function InvoiceReviewScreen() {
               </View>
             </View>
 
+            <View className="flex-row justify-between items-center">
+              <Text className="text-muted-foreground text-sm">GST</Text>
+              <Text className="text-foreground font-semibold text-sm">{formatCurrency(taxAmount)}</Text>
+            </View>
+
             <View className="flex-row justify-between items-center pt-2 border-t border-border">
               <Text className="text-foreground font-bold text-base">Total</Text>
-              <Text className="text-primary font-bold text-xl">{formatCurrency(total())}</Text>
+              <Text className="text-primary font-bold text-xl">{formatCurrency(total)}</Text>
             </View>
           </View>
         </Card>
 
-        {/* Send options */}
-        <View className="gap-3">
-          <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.6px]">
-            Send invoice via
-          </Text>
-          <View className="flex-row gap-3">
-            {sendOptions.map((option) => {
-              const active = sendVia === option.key;
-              const Icon = option.icon;
-              return (
-                <Pressable
-                  key={option.key}
-                  onPress={() => setSendVia(option.key)}
-                  className={`flex-1 items-center rounded-2xl border py-4 gap-2 active:opacity-90 ${
-                    active ? 'border-2' : 'border-border bg-card'
-                  }`}
-                  style={
-                    active
-                      ? { borderColor: option.color, backgroundColor: option.bgColor }
-                      : undefined
-                  }
-                >
-                  <Icon size={20} color={active ? option.color : colors.light.mutedForeground} />
-                  <Text
-                    className="text-xs font-semibold"
-                    style={{ color: active ? option.color : colors.light.mutedForeground }}
-                  >
-                    {option.label}
-                  </Text>
-                  {active && (
-                    <View
-                      className="w-4 h-4 rounded-full items-center justify-center"
-                      style={{ backgroundColor: option.color }}
-                    >
-                      <Check size={10} color="#fff" />
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+        {!validDiscount && <Text className="text-destructive text-sm">Enter a discount between 0 and 100.</Text>}
+        {error && <Text className="text-destructive text-sm">{error}</Text>}
       </View>
 
       <View
         className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 border-t border-border bg-card"
         style={{ paddingBottom: insets.bottom + 16 }}
       >
-        <Button onPress={handleGenerate} loading={generating} variant="success" size="lg" className="w-full">
-          Generate & Send · {formatCurrency(total())}
+        <Button onPress={handleGenerate} disabled={!items.length || !validDiscount || Boolean(customerId && !customer)} loading={generating} variant="success" size="lg" className="w-full">
+          Save Invoice · {formatCurrency(total)}
         </Button>
       </View>
     </ScreenWrapper>

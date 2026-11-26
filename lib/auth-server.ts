@@ -1,20 +1,18 @@
 import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { expo } from '@better-auth/expo';
+import { db } from '@/db/client';
+import * as schema from '@/db/schema';
 
-const databaseUrl = process.env.DATABASE_URL ?? './billmint.db';
-const sqlitePath = databaseUrl.replace(/^sqlite:\/\//, '').replace(/^file:/, '');
+const baseURL = process.env.BETTER_AUTH_URL;
 
 export const auth = betterAuth({
   appName: 'billmint',
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: process.env.BETTER_AUTH_URL,
-  database: {
-    // BetterAuth manages its own tables (user, account, session, verification).
-    // In production, switch this to a Postgres connection string and use the
-    // Drizzle adapter if you want to share the schema with your app tables.
-    provider: 'sqlite',
-    url: sqlitePath,
-  },
+  baseURL,
+  database: drizzleAdapter(db, { provider: 'sqlite', schema }),
+  emailAndPassword: { enabled: true, autoSignIn: true },
+  trustedOrigins: ['billmint://', 'http://localhost:8081', ...(baseURL ? [baseURL] : [])],
   plugins: [expo()],
   socialProviders: {},
 });

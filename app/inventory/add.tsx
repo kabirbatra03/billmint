@@ -1,8 +1,7 @@
-import { useState, useCallback } from 'react';
-import { Alert } from 'react-native';
+import { useState } from 'react';
 import { View, Text, Pressable, TextInput, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useNavigation } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Card } from '@/components/ui/Card';
@@ -10,7 +9,8 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Camera, Send, ChevronDown, ChevronRight, Sparkles } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
-import { categories, type Category } from '@/constants/mockData';
+import { categories, type Category } from '@/constants/catalog';
+import { api } from '@/lib/api';
 
 type TabMode = 'AI' | 'Form';
 type ProductType = 'Free Size / Single' | 'Has Sizes' | 'Has Colours' | 'Custom Variants';
@@ -97,17 +97,10 @@ function ChipGroup<T extends string>({
 
 export default function AddItemScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const [mode, setMode] = useState<TabMode>('AI');
-
-  const goBackSafe = useCallback(() => {
-    if (navigation.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)/stock' as any);
-    }
-  }, [navigation, router]);
+  const [mode, setMode] = useState<TabMode>('Form');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
 
   // AI state
   const [aiInput, setAiInput] = useState('');
@@ -116,7 +109,7 @@ export default function AddItemScreen() {
   // Form state
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState<Category>('Kurtis');
-  const [productType, setProductType] = useState<ProductType>('Has Sizes');
+  const [productType, setProductType] = useState<ProductType>('Free Size / Single');
   const [openingStock, setOpeningStock] = useState('');
   const [unit, setUnit] = useState<Unit>('pcs');
   const [costPrice, setCostPrice] = useState('');
@@ -126,7 +119,8 @@ export default function AddItemScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [hsn, setHsn] = useState('');
   const [reorder, setReorder] = useState('');
-  const [barcode, setBarcode] = useState('');
+  const [sku, setSku] = useState('');
+  const [variantNames, setVariantNames] = useState('');
 
   const handleAiSend = () => {
     if (!aiInput.trim()) return;
@@ -137,10 +131,43 @@ export default function AddItemScreen() {
     );
   };
 
-  const handleSave = () => {
-    Alert.alert('Saved', 'Item saved to inventory.', [
-      { text: 'OK', onPress: goBackSafe },
-    ]);
+  const handleSave = async () => {
+    if (saving) return;
+    setError(undefined);
+    const sizes = productType === 'Free Size / Single'
+      ? [] : variantNames.split(',').map((name) => name.trim()).filter(Boolean);
+    if (!productName.trim() || !sku.trim()) {
+      setError('Enter a product name and SKU.');
+      return;
+    }
+    if (productType !== 'Free Size / Single' && !sizes.length) {
+      setError('Enter at least one variant.');
+      return;
+    }
+    const prices = [Number(costPrice), Number(sellingPrice)];
+    const stock = Number(openingStock);
+    if (!prices.every((price) => Number.isFinite(price) && price >= 0) ||
+      !Number.isSafeInteger(stock) || stock < 0 ||
+      (reorder.trim() && (!Number.isSafeInteger(Number(reorder)) || Number(reorder) < 0))) {
+      setError('Enter valid prices and whole-number stock quantities.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api('/api/products', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: productName.trim(), sku: sku.trim(), category, sizes,
+          stockQty: Number(openingStock), costPrice: Number(costPrice), sellingPrice: Number(sellingPrice),
+          metadata: { productType, unit, gstRate, supplierName, hsn, ...(reorder.trim() ? { reorder: Number(reorder) } : {}) },
+        }),
+      });
+      router.dismissTo('/(tabs)/stock');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not save the product.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -219,12 +246,14 @@ export default function AddItemScreen() {
                 onChangeText={setProductName}
               />
 
+              <Input label="SKU" placeholder="e.g. KURTI-001" value={sku} onChangeText={setSku} autoCapitalize="characters" />
+
               <View className="gap-2">
                 <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
                   Category
                 </Text>
                 <ChipGroup
-                  options={categories.filter((c) => c !== 'All') as unknown as Category[]}
+                  options={categories.filter((c) => c !== 'All')}
                   value={category}
                   onChange={setCategory}
                 />
@@ -236,6 +265,10 @@ export default function AddItemScreen() {
                 </Text>
                 <ChipGroup options={productTypes} value={productType} onChange={setProductType} />
               </View>
+
+              {productType !== 'Free Size / Single' && (
+                <Input label="Variants" placeholder="e.g. S, M, L" value={variantNames} onChangeText={setVariantNames} />
+              )}
 
               <View className="flex-row gap-3">
                 <Input
@@ -316,12 +349,6 @@ export default function AddItemScreen() {
                     value={reorder}
                     onChangeText={setReorder}
                   />
-                  <Input
-                    label="Barcode / SKU"
-                    placeholder="Scan or type barcode"
-                    value={barcode}
-                    onChangeText={setBarcode}
-                  />
                 </View>
               )}
             </View>
@@ -333,8 +360,9 @@ export default function AddItemScreen() {
           className="absolute bottom-0 left-0 right-0 px-4 pt-4 bg-card border-t border-border"
           style={{ paddingBottom: insets.bottom + 16 }}
         >
-          <Button onPress={handleSave} className="bg-success rounded-full">
-            Save to Inventory
+          {error && <Text className="text-destructive text-sm mb-2">{error}</Text>}
+          <Button onPress={mode === 'Form' ? handleSave : () => setMode('Form')} loading={saving} className="bg-success rounded-full">
+            {mode === 'Form' ? 'Save to Inventory' : 'Continue to Form'}
           </Button>
         </View>
       </View>

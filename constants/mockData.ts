@@ -1,14 +1,4 @@
-export const categories = [
-  'All',
-  'Kurtis',
-  'Sarees',
-  'Sets',
-  'Dupattas',
-  'Shirts',
-  'Other',
-] as const;
-
-export type Category = (typeof categories)[number];
+import type { Category } from './catalog';
 
 export interface Product {
   id: string;
@@ -126,11 +116,3 @@ export const customers: Customer[] = [
   { id: 'cust-3', name: 'Rohit Patel', phone: '9876543212' },
   { id: 'cust-4', name: 'Sneha Rao', phone: '9876543213' },
 ];
-
-export function formatCurrency(amount: number) {
-  return `₹${amount.toLocaleString('en-IN')}`;
-}
-
-export function calculateMargin(cost: number, sell: number) {
-  return Math.round(((sell - cost) / sell) * 100);
-}

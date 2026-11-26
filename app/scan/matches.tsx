@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/Input';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Search } from '@/components/ui/icons';
-import { products, formatCurrency, calculateMargin } from '@/constants/mockData';
+import { formatCurrency, calculateMargin } from '@/constants/catalog';
+import { catalogSummary } from '@/lib/catalog';
+import { useProducts } from '@/lib/merchant-data';
 
 const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'];
 
@@ -17,8 +19,10 @@ export default function MatchesScreen() {
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
 
+  const { data, loading, error } = useProducts();
+  const products = (data ?? []).map(catalogSummary);
   const isBarcode = Boolean(barcode);
-  const matchedProduct = isBarcode ? products[0] : null;
+  const matchedProduct = isBarcode ? products.find((product) => product.sku === barcode || product.variants.some((variant) => variant.sku === barcode)) : null;
 
   const filteredProducts = isBarcode
     ? matchedProduct
@@ -40,7 +44,7 @@ export default function MatchesScreen() {
   return (
     <ScreenWrapper className="bg-background">
       <Header
-        title={isBarcode ? 'Barcode Matched' : '6 Matches Found'}
+        title={isBarcode ? 'Barcode Results' : 'Product Matches'}
         right={
           isBarcode ? (
             <Badge variant="success">Barcode</Badge>
@@ -83,7 +87,7 @@ export default function MatchesScreen() {
           <View className="flex-row items-start gap-3 bg-primary-light rounded-xl p-4">
             <Text className="text-xl">✨</Text>
             <View className="flex-1">
-              <Text className="text-foreground font-semibold">AI identified 6 potential matches.</Text>
+              <Text className="text-foreground font-semibold">{filteredProducts.length} potential matches</Text>
               <Text className="text-muted-foreground text-sm mt-0.5">
                 Correct the match by selecting the right item.
               </Text>
@@ -92,6 +96,9 @@ export default function MatchesScreen() {
         )}
 
         <View className="gap-3 pb-4">
+          {!filteredProducts.length && (
+            <Text className="text-muted-foreground">{error ?? (loading ? 'Loading products…' : 'No matching products.')}</Text>
+          )}
           {filteredProducts.map((product) => (
             <Pressable
               key={product.id}

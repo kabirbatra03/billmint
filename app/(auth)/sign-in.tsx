@@ -41,16 +41,6 @@ function PasswordInput({
   );
 }
 
-function OrDivider() {
-  return (
-    <View className="flex-row items-center gap-3">
-      <View className="flex-1 h-px bg-border" />
-      <Text className="text-xs text-muted-foreground uppercase tracking-wider">or continue with</Text>
-      <View className="flex-1 h-px bg-border" />
-    </View>
-  );
-}
-
 export default function SignInScreen() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -69,32 +59,15 @@ export default function SignInScreen() {
       const result = await signIn.email({
         email: email.trim(),
         password,
-        callbackURL: '/(tabs)',
       });
       if (result.error) {
         setError(result.error.message ?? 'Sign in failed. Please try again.');
-      } else {
-        router.replace('/(tabs)');
       }
     } catch (err: any) {
       setError(err?.message ?? 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleGoogle = async () => {
-    try {
-      await signIn.social({ provider: 'google', callbackURL: '/(tabs)' });
-    } catch {
-      // eslint-disable-next-line no-alert
-      alert('Google sign-in is not configured yet.');
-    }
-  };
-
-  const handleOtp = () => {
-    // eslint-disable-next-line no-alert
-    alert('OTP sign-in coming soon.');
   };
 
   return (
@@ -119,7 +92,7 @@ export default function SignInScreen() {
           {/* Form */}
           <View className="gap-4">
             <Input
-              label="Email / Phone"
+              label="Email"
               placeholder="you@example.com"
               value={email}
               onChangeText={setEmail}
@@ -143,28 +116,6 @@ export default function SignInScreen() {
 
             <Button onPress={handleSignIn} loading={loading} size="lg" className="w-full">
               Sign In
-            </Button>
-          </View>
-
-          <OrDivider />
-
-          {/* Social / OTP */}
-          <View className="flex-row gap-3">
-            <Button
-              variant="outline"
-              size="md"
-              className="flex-1"
-              onPress={handleGoogle}
-            >
-              <Text className="text-lg mr-2">G</Text> Google
-            </Button>
-            <Button
-              variant="outline"
-              size="md"
-              className="flex-1"
-              onPress={handleOtp}
-            >
-              <Text className="text-lg mr-2">🔢</Text> OTP
             </Button>
           </View>
 

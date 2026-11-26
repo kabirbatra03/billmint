@@ -5,11 +5,9 @@ import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Input } from '@/components/ui/Input';
 import { Search, Plus, Warning, ChevronRight } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
-import { categories, products, type Category } from '@/constants/mockData';
-
-function formatCurrency(amount: number) {
-  return `₹${amount.toLocaleString('en-IN')}`;
-}
+import { calculateMargin, categories, formatCurrency, type Category } from '@/constants/catalog';
+import { catalogSummary } from '@/lib/catalog';
+import { useProducts } from '@/lib/merchant-data';
 
 function SummaryPill({
   label,
@@ -59,6 +57,8 @@ function CategoryChip({
 
 export default function StockScreen() {
   const router = useRouter();
+  const { data, error, loading } = useProducts();
+  const products = useMemo(() => (data ?? []).map(catalogSummary), [data]);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<Category>('All');
 
@@ -73,11 +73,11 @@ export default function StockScreen() {
         product.category.toLowerCase().includes(query);
       return matchesCategory && matchesSearch;
     });
-  }, [search, activeCategory]);
+  }, [products, search, activeCategory]);
 
   const totalSkus = products.length;
   const stockValue = products.reduce(
-    (sum, product) => sum + product.costPrice * product.stockQty,
+    (sum, product) => sum + product.stockValue,
     0
   );
   const lowStockCount = products.filter((p) => p.lowStock).length;
@@ -106,7 +106,7 @@ export default function StockScreen() {
           />
           <SummaryPill
             label="Stock Value"
-            value={`₹${(stockValue / 1000).toFixed(0)}k`}
+            value={formatCurrency(stockValue)}
             textColor={colors.light.success}
             bgColor={colors.light.successLight}
           />
@@ -145,10 +145,13 @@ export default function StockScreen() {
 
         {/* Product List */}
         <View className="gap-3">
+          {!filteredProducts.length && (
+            <Text className="text-muted-foreground text-center py-6">
+              {error ?? (loading ? 'Loading products…' : products.length ? 'No matching products.' : 'No products yet. Add your first item to get started.')}
+            </Text>
+          )}
           {filteredProducts.map((product) => {
-            const margin = Math.round(
-              ((product.sellingPrice - product.costPrice) / product.sellingPrice) * 100
-            );
+            const margin = calculateMargin(product.costPrice, product.sellingPrice);
             return (
               <Pressable
                 key={product.id}

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { useRouter } from 'expo-router';
 import { View, Text, Pressable } from 'react-native';
 import { Switch } from 'react-native';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { signOut } from '@/lib/auth';
+import { signOut, useSession } from '@/lib/auth';
+import { useCartStore } from '@/store/cartStore';
 import {
   ChevronRight,
   Globe,
@@ -22,14 +22,16 @@ import {
 const themeDots = ['#0d9488', '#059669', '#f97316'];
 
 function ProfileCard() {
+  const { data: session } = useSession();
+  const name = session?.user.name ?? 'Merchant';
   return (
     <Pressable className="flex-row items-center gap-4 bg-card border border-border rounded-2xl p-4 active:opacity-90">
       <View className="w-14 h-14 rounded-full bg-primary items-center justify-center">
-        <Text className="text-primary-foreground text-xl font-bold">A</Text>
+        <Text className="text-primary-foreground text-xl font-bold">{name.charAt(0).toUpperCase()}</Text>
       </View>
       <View className="flex-1 gap-0.5">
-        <Text className="text-base font-semibold text-foreground">Arjun Mehta</Text>
-        <Text className="text-sm text-muted-foreground">Zara Fashion House · Free Plan</Text>
+        <Text className="text-base font-semibold text-foreground">{name}</Text>
+        <Text className="text-sm text-muted-foreground">{session?.user.email}</Text>
       </View>
       <ChevronRight size={20} color="#64748b" />
     </Pressable>
@@ -114,19 +116,21 @@ function ToggleRow({
 }
 
 export default function SettingsScreen() {
-  const router = useRouter();
   const [lowStock, setLowStock] = useState(true);
   const [invoicePaid, setInvoicePaid] = useState(true);
   const [dailySummary, setDailySummary] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string>();
 
   const handleSignOut = async () => {
     setSigningOut(true);
+    setSignOutError(undefined);
     try {
-      await signOut();
-      router.replace('/(auth)/sign-in');
-    } catch (err: any) {
-      alert(err?.message ?? 'Could not sign out.');
+      const result = await signOut();
+      if (result.error) throw new Error(result.error.message ?? 'Could not sign out.');
+      useCartStore.getState().clearCart();
+    } catch (error) {
+      setSignOutError(error instanceof Error ? error.message : 'Could not sign out.');
     } finally {
       setSigningOut(false);
     }
@@ -218,6 +222,7 @@ export default function SettingsScreen() {
           />
         </View>
 
+        {signOutError && <Text className="text-destructive">{signOutError}</Text>}
         <Button
           variant="danger"
           size="lg"

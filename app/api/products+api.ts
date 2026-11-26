@@ -1,49 +1,88 @@
 import { db } from '@/db/client';
 import { products, productVariants } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
+import { requireUser } from '@/lib/session-server';
+import { and, eq } from 'drizzle-orm';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const user = await requireUser(request);
+    if (user instanceof Response) return user;
+
     const rows = await db.query.products.findMany({
+      where: eq(products.ownerId, user.id),
       with: { variants: true },
     });
     return Response.json({ products: rows });
-  } catch (error: any) {
-    return Response.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return serverError(error);
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { name, sku, category, costPrice, sellingPrice, stockQty, sizes, imageEmoji, metadata } =
-      body;
+    const user = await requireUser(request);
+    if (user instanceof Response) return user;
+
+    const {
+      name, sku, category, costPrice = 0, sellingPrice = 0, stockQty = 0,
+      sizes = [], imageEmoji, metadata,
+    } = await readBody(request);
+
+    if (typeof name !== 'string' || !name.trim() || typeof sku !== 'string' || !sku.trim()) {
+      return apiError('Product name and SKU are required.');
+    }
+    if (!isNonNegativeNumber(costPrice) || !isNonNegativeNumber(sellingPrice) ||
+      !isNonNegativeNumber(stockQty) || !Number.isSafeInteger(stockQty)) {
+      return apiError('Enter valid prices and a whole-number stock quantity.');
+    }
+    if (!Array.isArray(sizes) || sizes.some((size) => typeof size !== 'string' || !size.trim())) {
+      return apiError('Enter valid sizes.');
+    }
+
+    const cleanSku = sku.trim();
+    const variantNames = [...new Set(sizes.map((size: string) => size.trim()))];
+    if (!variantNames.length) variantNames.push('Default');
 
     const productId = nanoid();
-    await db.insert(products).values({
-      id: productId,
-      name,
-      sku,
-      description: category,
-      metadata: metadata ?? {},
-    });
+    const created = db.transaction((tx) => {
+      const existing = tx.query.products.findFirst({
+        where: and(eq(products.ownerId, user.id), eq(products.sku, cleanSku)),
+      }).sync();
+      if (existing) return false;
 
-    if (sizes && sizes.length > 0) {
-      const variants = sizes.map((size: string, index: number) => ({
+      tx.insert(products).values({
+        id: productId,
+        ownerId: user.id,
+        name: name.trim(),
+        sku: cleanSku,
+        description: typeof category === 'string' ? category : null,
+        metadata: {
+          ...(isRecord(metadata) ? metadata : {}),
+          ...(typeof imageEmoji === 'string' ? { imageEmoji } : {}),
+          ...(typeof category === 'string' ? { category } : {}),
+        },
+      }).run();
+      tx.insert(productVariants).values(variantNames.map((size, index) => ({
         id: nanoid(),
         productId,
         name: size,
-        sku: `${sku}-${size}`,
-        price: sellingPrice ?? 0,
-        cost: costPrice ?? 0,
-        metadata: { size, stockQty: Math.floor((stockQty ?? 0) / sizes.length) },
-      }));
-      await db.insert(productVariants).values(variants);
-    }
+        sku: `${cleanSku}-${size}`,
+        price: sellingPrice,
+        cost: costPrice,
+        metadata: {
+          size,
+          stockQty: Math.floor(stockQty / variantNames.length) +
+            (index < stockQty % variantNames.length ? 1 : 0),
+        },
+      }))).run();
+      return true;
+    }, { behavior: 'immediate' });
 
+    if (!created) return apiError('SKU already exists.', 409);
     return Response.json({ id: productId }, { status: 201 });
-  } catch (error: any) {
-    return Response.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return serverError(error);
   }
 }

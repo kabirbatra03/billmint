@@ -1,24 +1,28 @@
 import { create } from 'zustand';
+import { invoiceTotals, roundMoney } from '@/lib/money';
+import { nanoid } from '@/lib/nanoid';
 
-export interface CartItem {
-  id: string;
-  productId: string;
-  productVariantId?: string;
+export type NewCartItem = {
   name: string;
   description: string;
   size?: string;
   quantity: number;
   unitPrice: number;
-  total: number;
+  taxRate?: number;
   image?: string;
-}
+} & (
+  | { productId: string; productVariantId: string }
+  | { productId?: never; productVariantId?: never }
+);
+
+export type CartItem = NewCartItem & { id: string; total: number };
 
 interface CartState {
   items: CartItem[];
   customerId: string | null;
   discountPercent: number;
   sendVia: 'whatsapp' | 'email' | 'sms';
-  addItem: (item: Omit<CartItem, 'id' | 'total'>) => void;
+  addItem: (item: NewCartItem) => void;
   updateQuantity: (id: string, quantity: number) => void;
   removeItem: (id: string) => void;
   clearCart: () => void;
@@ -36,15 +40,16 @@ export const useCartStore = create<CartState>((set, get) => ({
   sendVia: 'whatsapp',
 
   addItem: (item) => {
-    const id = `${item.productId}-${item.productVariantId ?? 'default'}-${Date.now()}`;
-    const total = item.quantity * item.unitPrice;
-    set((state) => ({ items: [...state.items, { ...item, id, total }] }));
+    const id = nanoid();
+    const unitPrice = item.productId === undefined ? roundMoney(item.unitPrice) : item.unitPrice;
+    const total = roundMoney(item.quantity * unitPrice);
+    set((state) => ({ items: [...state.items, { ...item, id, unitPrice, total }] }));
   },
 
   updateQuantity: (id, quantity) => {
     set((state) => ({
       items: state.items.map((item) =>
-        item.id === id ? { ...item, quantity, total: quantity * item.unitPrice } : item
+        item.id === id ? { ...item, quantity, total: roundMoney(quantity * item.unitPrice) } : item
       ),
     }));
   },
@@ -59,10 +64,6 @@ export const useCartStore = create<CartState>((set, get) => ({
   setDiscount: (percent) => set({ discountPercent: percent }),
   setSendVia: (via) => set({ sendVia: via }),
 
-  subtotal: () => get().items.reduce((sum, item) => sum + item.total, 0),
-  total: () => {
-    const subtotal = get().subtotal();
-    const discount = (subtotal * get().discountPercent) / 100;
-    return subtotal - discount;
-  },
+  subtotal: () => roundMoney(get().items.reduce((sum, item) => sum + item.total, 0)),
+  total: () => invoiceTotals(get().items, get().discountPercent).total,
 }));
