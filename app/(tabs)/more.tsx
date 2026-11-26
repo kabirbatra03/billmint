@@ -29,7 +29,8 @@ const menuItems = [
   {
     icon: Sparkles,
     title: 'AI Assistant',
-    subtitle: 'Natural language inventory updates',
+    subtitle: 'Prefill the Add Item form on your device',
+    route: { pathname: '/inventory/add', params: { mode: 'ai' } },
     badge: 'New',
     iconBg: colors.light.primaryLight,
     iconColor: colors.light.primary,
