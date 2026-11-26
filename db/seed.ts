@@ -1,11 +1,20 @@
 import { db } from './client';
-import { products, productVariants, customers } from './schema';
+import { products, productVariants, customers, user } from './schema';
 import { nanoid } from '@/lib/nanoid';
+import { eq } from 'drizzle-orm';
 
 async function seed() {
-  const existingProducts = await db.select().from(products);
-  if (existingProducts.length > 0) {
-    console.log('Database already seeded.');
+  const ownerId = process.env.SEED_OWNER_ID ?? process.argv[2];
+  if (!ownerId) {
+    console.log('Sign up first, then run pnpm db:seed <merchant user id> (or set SEED_OWNER_ID).');
+    return;
+  }
+  const owner = await db.query.user.findFirst({ where: eq(user.id, ownerId) });
+  if (!owner) throw new Error('Merchant user not found.');
+
+  const existingProduct = await db.query.products.findFirst({ where: eq(products.ownerId, ownerId) });
+  if (existingProduct) {
+    console.log('Merchant already has products.');
     return;
   }
 
@@ -76,6 +85,7 @@ async function seed() {
     const productId = nanoid();
     await db.insert(products).values({
       id: productId,
+      ownerId,
       name: p.name,
       sku: p.sku,
       description: p.category,
@@ -106,7 +116,7 @@ async function seed() {
   for (const c of customerData) {
     await db.insert(customers).values({
       id: nanoid(),
-      ownerId: 'demo-owner',
+      ownerId,
       name: c.name,
       phone: c.phone,
     });

@@ -1,74 +1,157 @@
 import { db } from '@/db/client';
-import { invoices, invoiceItems, products, productVariants, customers } from '@/db/schema';
-import { eq } from 'drizzle-orm';
+import { customers, invoiceItems, invoices, products, productVariants, stockTransactions } from '@/db/schema';
+import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
+import { requireUser } from '@/lib/session-server';
+import { and, desc, eq, sql } from 'drizzle-orm';
+
+type CheckoutItem = { productId: string; productVariantId: string; quantity: number };
+
+function isCheckoutItem(item: unknown): item is CheckoutItem {
+  return isRecord(item) &&
+    typeof item.productId === 'string' && !!item.productId &&
+    typeof item.productVariantId === 'string' && !!item.productVariantId &&
+    isNonNegativeNumber(item.quantity) && Number.isSafeInteger(item.quantity) && item.quantity > 0;
+}
+
+function isPercentage(value: unknown): value is number {
+  return isNonNegativeNumber(value) && value <= 100;
+}
+
+function roundMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const {
-      ownerId,
-      customerId,
-      items,
-      subtotal,
-      taxRate,
-      taxAmount,
-      total,
-      discountPercent,
-      sendVia,
-    } = body;
+    const user = await requireUser(request);
+    if (user instanceof Response) return user;
 
-    const invoiceNumber = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
-    const now = new Date();
-    const invoiceId = nanoid();
+    const { customerId = null, items, taxRate = 0, discountPercent = 0 } = await readBody(request);
+    if (customerId !== null && (typeof customerId !== 'string' || !customerId)) {
+      return apiError('Select a valid customer or leave it blank.');
+    }
+    if (!Array.isArray(items) || !items.length || !items.every(isCheckoutItem)) {
+      return apiError('Add at least one item with a valid variant and quantity.');
+    }
+    if (!isPercentage(discountPercent) || !isPercentage(taxRate)) {
+      return apiError('Discount and tax percentages must be between 0 and 100.');
+    }
 
-    await db.insert(invoices).values({
-      id: invoiceId,
-      ownerId: ownerId ?? 'unknown',
-      customerId,
-      invoiceNumber,
-      status: 'sent',
-      issueDate: now,
-      dueDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
-      subtotal,
-      taxRate: taxRate ?? 0,
-      taxAmount: taxAmount ?? 0,
-      total,
-      metadata: { discountPercent, sendVia },
-    });
+    return db.transaction((tx) => {
+      if (customerId !== null && !tx.query.customers.findFirst({
+        where: and(eq(customers.id, customerId), eq(customers.ownerId, user.id)),
+      }).sync()) {
+        return apiError('Customer not found.', 404);
+      }
 
-    const lineItems = items.map((item: any) => ({
-      id: nanoid(),
-      invoiceId,
-      productId: item.productId ?? null,
-      productVariantId: item.productVariantId ?? null,
-      description: item.description ?? item.name,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      total: item.total,
-      metadata: { size: item.size },
-    }));
+      const invoiceId = nanoid();
+      const now = new Date();
+      const changes = new Map<string, {
+        metadata: Record<string, unknown>;
+        available: number;
+        sold: number;
+      }>();
+      const lineItems: (typeof invoiceItems.$inferInsert)[] = [];
+      for (const item of items) {
+        const row = tx.select({ product: products, variant: productVariants })
+          .from(productVariants)
+          .innerJoin(products, eq(products.id, productVariants.productId))
+          .where(and(
+            eq(productVariants.id, item.productVariantId),
+            eq(products.id, item.productId),
+            eq(products.ownerId, user.id),
+          )).get();
+        if (!row) return apiError('Product variant not found.', 404);
 
-    await db.insert(invoiceItems).values(lineItems);
+        const metadata = row.variant.metadata ?? {};
+        const change = changes.get(row.variant.id) ?? {
+          metadata,
+          available: isNonNegativeNumber(metadata.stockQty) ? metadata.stockQty : 0,
+          sold: 0,
+        };
+        change.sold += item.quantity;
+        if (change.sold > change.available) {
+          return apiError(`Not enough stock for ${row.product.name} (${row.variant.name}).`, 409);
+        }
+        changes.set(row.variant.id, change);
 
-    return Response.json({ id: invoiceId, invoiceNumber }, { status: 201 });
-  } catch (error: any) {
-    return Response.json({ error: error.message }, { status: 500 });
+        lineItems.push({
+          id: nanoid(),
+          invoiceId,
+          productId: row.product.id,
+          productVariantId: row.variant.id,
+          description: row.product.name,
+          quantity: item.quantity,
+          unitPrice: row.variant.price,
+          total: roundMoney(row.variant.price * item.quantity),
+          metadata: { size: metadata.size ?? row.variant.name },
+        });
+      }
+
+      const subtotal = roundMoney(lineItems.reduce((sum, item) => sum + (item.total ?? 0), 0));
+      const discountAmount = roundMoney(subtotal * discountPercent / 100);
+      const afterDiscount = roundMoney(subtotal - discountAmount);
+      const taxAmount = roundMoney(afterDiscount * taxRate / 100);
+      const total = roundMoney(afterDiscount + taxAmount);
+
+      const sequence = tx.select({
+        last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
+      }).from(invoices).where(eq(invoices.ownerId, user.id)).get()?.last ?? 0;
+      const invoiceNumber = `INV-${String(sequence + 1).padStart(4, '0')}`;
+
+      tx.insert(invoices).values({
+        id: invoiceId,
+        ownerId: user.id,
+        customerId,
+        invoiceNumber,
+        status: 'sent',
+        issueDate: now,
+        dueDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+        subtotal,
+        taxRate,
+        taxAmount,
+        total,
+        metadata: { discountPercent, discountAmount },
+      }).run();
+      tx.insert(invoiceItems).values(lineItems).run();
+      for (const [variantId, { metadata, available, sold }] of changes) {
+        tx.update(productVariants)
+          .set({ metadata: { ...metadata, stockQty: available - sold }, updatedAt: now })
+          .where(eq(productVariants.id, variantId)).run();
+        tx.insert(stockTransactions).values({
+          id: nanoid(),
+          ownerId: user.id,
+          productVariantId: variantId,
+          type: 'out',
+          quantity: sold,
+          referenceId: invoiceId,
+        }).run();
+      }
+
+      return Response.json({ id: invoiceId, invoiceNumber }, { status: 201 });
+    }, { behavior: 'immediate' });
+  } catch (error) {
+    return serverError(error);
   }
 }
 
 export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const ownerId = searchParams.get('ownerId');
+    const user = await requireUser(request);
+    if (user instanceof Response) return user;
 
     const rows = await db.query.invoices.findMany({
+      where: eq(invoices.ownerId, user.id),
+      orderBy: [desc(invoices.issueDate), desc(invoices.invoiceNumber)],
       with: { customer: true, items: true },
-      where: ownerId ? eq(invoices.ownerId, ownerId) : undefined,
     });
 
-    return Response.json({ invoices: rows });
-  } catch (error: any) {
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({
+      invoices: rows.map((invoice) => invoice.customer?.ownerId === user.id
+        ? invoice : { ...invoice, customerId: null, customer: null }),
+    });
+  } catch (error) {
+    return serverError(error);
   }
 }

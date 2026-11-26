@@ -4,16 +4,66 @@ import {
   text,
   integer,
   real,
+  index,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
-// BetterAuth manages its own tables (user, account, session, verification).
-// We reference its user.id via the ownerId columns below.
+const authNow = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
+
+export const user = sqliteTable('user', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  email: text('email').notNull().unique(),
+  emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
+  image: text('image'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(authNow)
+    .$onUpdate(() => new Date()),
+});
+
+export const session = sqliteTable('session', {
+  id: text('id').primaryKey(),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  token: text('token').notNull().unique(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$onUpdate(() => new Date()),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+}, (table) => [index('session_user_id_idx').on(table.userId)]);
+
+export const account = sqliteTable('account', {
+  id: text('id').primaryKey(),
+  accountId: text('account_id').notNull(),
+  providerId: text('provider_id').notNull(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  accessToken: text('access_token'),
+  refreshToken: text('refresh_token'),
+  idToken: text('id_token'),
+  accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp_ms' }),
+  refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
+  scope: text('scope'),
+  password: text('password'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$onUpdate(() => new Date()),
+}, (table) => [index('account_user_id_idx').on(table.userId)]);
+
+export const verification = sqliteTable('verification', {
+  id: text('id').primaryKey(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(authNow)
+    .$onUpdate(() => new Date()),
+}, (table) => [index('verification_identifier_idx').on(table.identifier)]);
 
 export const products = sqliteTable('products', {
   id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull().default(''),
   name: text('name').notNull(),
   description: text('description'),
-  sku: text('sku').notNull().unique(),
+  sku: text('sku').notNull(),
   // Flexible metadata stored as serialized JSON (use JSONB on Postgres)
   metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>().default({}),
   createdAt: integer('created_at', { mode: 'timestamp' })
@@ -22,7 +72,7 @@ export const products = sqliteTable('products', {
   updatedAt: integer('updated_at', { mode: 'timestamp' })
     .notNull()
     .default(sql`(unixepoch())`),
-});
+}, (table) => [uniqueIndex('products_owner_sku_idx').on(table.ownerId, table.sku)]);
 
 export const productVariants = sqliteTable('product_variants', {
   id: text('id').primaryKey(),
@@ -30,7 +80,7 @@ export const productVariants = sqliteTable('product_variants', {
     .notNull()
     .references(() => products.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
-  sku: text('sku').notNull().unique(),
+  sku: text('sku').notNull(),
   price: real('price').notNull().default(0),
   cost: real('cost').default(0),
   metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>().default({}),
@@ -40,7 +90,7 @@ export const productVariants = sqliteTable('product_variants', {
   updatedAt: integer('updated_at', { mode: 'timestamp' })
     .notNull()
     .default(sql`(unixepoch())`),
-});
+}, (table) => [uniqueIndex('product_variants_product_sku_idx').on(table.productId, table.sku)]);
 
 export const customers = sqliteTable('customers', {
   id: text('id').primaryKey(),
@@ -56,15 +106,14 @@ export const customers = sqliteTable('customers', {
   updatedAt: integer('updated_at', { mode: 'timestamp' })
     .notNull()
     .default(sql`(unixepoch())`),
-});
+}, (table) => [index('customers_owner_idx').on(table.ownerId)]);
 
 export const invoices = sqliteTable('invoices', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(), // BetterAuth user id
   customerId: text('customer_id')
-    .notNull()
     .references(() => customers.id, { onDelete: 'restrict' }),
-  invoiceNumber: text('invoice_number').notNull().unique(),
+  invoiceNumber: text('invoice_number').notNull(),
   status: text('status', { enum: ['draft', 'sent', 'paid', 'overdue', 'cancelled'] })
     .notNull()
     .default('draft'),
@@ -82,7 +131,7 @@ export const invoices = sqliteTable('invoices', {
   updatedAt: integer('updated_at', { mode: 'timestamp' })
     .notNull()
     .default(sql`(unixepoch())`),
-});
+}, (table) => [uniqueIndex('invoices_owner_number_idx').on(table.ownerId, table.invoiceNumber)]);
 
 export const invoiceItems = sqliteTable('invoice_items', {
   id: text('id').primaryKey(),

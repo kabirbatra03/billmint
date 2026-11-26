@@ -1,45 +1,50 @@
 import { db } from '@/db/client';
 import { customers } from '@/db/schema';
-import { like, or } from 'drizzle-orm';
+import { apiError, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
+import { requireUser } from '@/lib/session-server';
+import { and, eq, like, or } from 'drizzle-orm';
 
 export async function GET(request: Request) {
   try {
-    const { searchParams } = new URL(request.url);
-    const q = searchParams.get('q');
+    const user = await requireUser(request);
+    if (user instanceof Response) return user;
 
-    let rows;
-    if (q) {
-      rows = await db.query.customers.findMany({
-        where: or(like(customers.name, `%${q}%`), like(customers.phone, `%${q}%`)),
-      });
-    } else {
-      rows = await db.query.customers.findMany();
-    }
-
+    const q = new URL(request.url).searchParams.get('q');
+    const rows = await db.query.customers.findMany({
+      where: and(
+        eq(customers.ownerId, user.id),
+        q ? or(like(customers.name, `%${q}%`), like(customers.phone, `%${q}%`)) : undefined,
+      ),
+    });
     return Response.json({ customers: rows });
-  } catch (error: any) {
-    return Response.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return serverError(error);
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { ownerId, name, phone, email, address } = body;
+    const user = await requireUser(request);
+    if (user instanceof Response) return user;
+
+    const { name, phone, email, address } = await readBody(request);
+    if (typeof name !== 'string' || !name.trim()) return apiError('Customer name is required.');
 
     const id = nanoid();
     await db.insert(customers).values({
       id,
-      ownerId: ownerId ?? 'unknown',
-      name,
-      phone,
-      email,
-      address: address ?? {},
+      ownerId: user.id,
+      name: name.trim(),
+      phone: typeof phone === 'string' ? phone : null,
+      email: typeof email === 'string' ? email : null,
+      address: isRecord(address)
+        ? Object.fromEntries(Object.entries(address).filter((entry): entry is [string, string] =>
+          typeof entry[1] === 'string'))
+        : {},
     });
-
     return Response.json({ id }, { status: 201 });
-  } catch (error: any) {
-    return Response.json({ error: error.message }, { status: 500 });
+  } catch (error) {
+    return serverError(error);
   }
 }
