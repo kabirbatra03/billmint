@@ -24,10 +24,14 @@ const categoryPatterns: [ProductCategory, RegExp][] = [
 
 const amount = String.raw`(\d+(?:,\d{2,3})*(?:\.\d{1,2})?)(?!\d|[.,]\d)`;
 const currency = String.raw`(?:₹|rs\.?\s*)`;
+const stockUnit = String.raw`(?:pcs|pieces|units|nos)\b|qty\b(?!\s*[:=]?\s*\d)`;
+const perSizeCount = String.raw`(?:each(?:[-\s]+size)?|per[-\s]+size)\b`;
+const stockAmount = String.raw`(\d+(?:,\d{2,3})*)(?!\d|[.,]\d)`;
+const priceAmount = String.raw`${amount}(?!\s*(?:${stockUnit}|(?:each|per)[-\s]+size\b))`;
 const priceLabel = String.raw`cost(?:\s+price)?|selling\s+price|selling|sell|mrp|price`;
 const purchasePriceLabel = String.raw`(?:bought|purchased?)\s+at`;
-const prefixPrice = new RegExp(String.raw`\b(${priceLabel}|${purchasePriceLabel})\b(?:\s+(?:at|of|for))?\s*[:=]?\s*(?:${currency})?\s*${amount}(?:\s+each\b)?`, 'gi');
-const suffixPrice = new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}\s*(${priceLabel})\b`, 'gi');
+const prefixPrice = new RegExp(String.raw`\b(${priceLabel}|${purchasePriceLabel})\b(?:\s+(?:at|of|for))?\s*[:=]?\s*(${currency})?\s*${priceAmount}(?:\s+each\b)?`, 'gi');
+const suffixPrice = new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${priceAmount}\s*(${priceLabel})\b`, 'gi');
 const size = String.raw`(?:XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|free\s+size)\b`;
 const sizeEntry = String.raw`${size}(?:\s*[:=]\s*(\d+)\b)?`;
 
@@ -43,20 +47,21 @@ function stockValue(raw?: string) {
 
 function* matchLabelledPrices(input: string) {
   const candidates = [
-    ...Array.from(input.matchAll(prefixPrice), ({ 0: text, 1: label, 2: raw, index: start }) =>
-      ({ start, end: start + text.length, label, raw, forward: true })),
+    ...Array.from(input.matchAll(prefixPrice), ({ 0: text, 1: label, 2: marker, 3: raw, index: start }) =>
+      ({ start, end: start + text.length, label, raw, forward: true, hasCurrency: Boolean(marker) })),
     ...Array.from(input.matchAll(suffixPrice), ({ 0: text, 1: raw, 2: label, index: start }) =>
-      ({ start, end: start + text.length, label, raw, forward: false })),
+      ({ start, end: start + text.length, label, raw, forward: false, hasCurrency: true })),
   ].sort((a, b) => a.start - b.start);
 
-  const pairWeight = candidates.length + 1;
+  const currencyWeight = candidates.length + 1;
+  const pairWeight = currencyWeight ** 2;
   const best = new Array<number>(candidates.length + 1).fill(0);
   const chosen = new Map<number, number>();
   for (let i = candidates.length - 1; i >= 0; i--) {
-    const { end, forward } = candidates[i];
+    const { end, forward, hasCurrency } = candidates[i];
     let next = i + 1;
     while (next < candidates.length && candidates[next].start < end) next++;
-    const score = pairWeight + Number(forward) + best[next];
+    const score = pairWeight + Number(hasCurrency) * currencyWeight + Number(forward) + best[next];
     best[i] = Math.max(score, best[i + 1]);
     if (score === best[i]) chosen.set(i, next);
   }
@@ -98,7 +103,7 @@ export function parseInventoryDescription(input: string): InventoryDescription |
     else sellingPrice ??= price;
   }
   rest = [...unlabelledParts, rest.slice(priceEnd)].join(' ; ');
-  sellingPrice ??= genericPrice ?? priceValue(take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${amount}(?:\s+each\b)?`, 'i'))?.[1]);
+  sellingPrice ??= genericPrice ?? priceValue(take(new RegExp(String.raw`(?:\bat\s+)?${currency}\s*${priceAmount}(?:\s+each\b)?`, 'i'))?.[1]);
 
   const sizeText = take(new RegExp(String.raw`\b(?:in\s+)?sizes?\b\s*[:=]?\s*(${sizeEntry}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*/\s*|\s+)${sizeEntry})*)`, 'i'))?.[1];
   take(/\b(?:in\s+)?all\s+sizes\b/i);
@@ -109,11 +114,11 @@ export function parseInventoryDescription(input: string): InventoryDescription |
     if (!sizes.has(name) || quantity !== undefined) sizes.set(name, quantity);
   }
 
-  const counted = take(/\b(?:qty|quantity|stock)\s*[:=]?\s*(\d+(?:,\d{2,3})*)(?!\d|[.,]\d)(?:\s*(?:pcs|pieces|units)\b)?(?:\s+(each|per\s+size)\b)?/i) ??
-    take(/\b(\d+(?:,\d{2,3})*)(?!\d|[.,]\d)\s+(?:pcs|pieces|units)\b(?:\s+(each|per\s+size)\b)?/i);
-  const leading = take(/^(?:add|purchased|bought|restock)\s+(?:(\d+(?:,\d{2,3})*)(?!\d|[.,]\d)\s+)?/i);
+  const counted = take(new RegExp(String.raw`\b(?:qty|quantity|stock)\s*[:=]?\s*${stockAmount}(?:\s*(?:${stockUnit}))?(?:\s+(${perSizeCount}))?`, 'i')) ??
+    take(new RegExp(String.raw`\b${stockAmount}\s+(?:(?:${stockUnit})(?:\s+(${perSizeCount}))?|((?:each|per)[-\s]+size)\b)`, 'i'));
+  const leading = take(new RegExp(String.raw`^(?:add|purchased|bought|restock)\s+(?:${stockAmount}\s+)?`, 'i'));
   const countedQuantity = stockValue(counted?.[1] ?? leading?.[1]);
-  const perSize = counted?.[2] ? countedQuantity : undefined;
+  const perSize = counted?.[2] || counted?.[3] ? countedQuantity : undefined;
   const quantity = perSize !== undefined && sizes.size > 0 ? undefined : countedQuantity;
   const name = rest.replace(/\s*[,;]+\s*/g, ' ').trim().replace(/\.$/, '').trimEnd().replace(/\s+/g, ' ');
   if (!/[a-z0-9]/i.test(name)) return null;
