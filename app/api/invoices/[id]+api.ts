@@ -11,13 +11,24 @@ export async function GET(request: Request, { id }: { id: string }) {
 
     const invoice = await db.query.invoices.findFirst({
       where: and(eq(invoices.ownerId, user.id), eq(invoices.id, id)),
-      with: { customer: true, items: true },
+      with: {
+        customer: true,
+        items: { with: { product: { columns: { ownerId: true, metadata: true } } } },
+      },
     });
     if (!invoice) return apiError('Invoice not found.', 404);
 
+    const items = invoice.items.map(({ product, ...item }) => {
+      const savedHsn = item.metadata?.hsn;
+      if (typeof savedHsn === 'string' && savedHsn.trim()) return item;
+
+      const currentHsn = product?.ownerId === user.id ? product.metadata?.hsn : undefined;
+      return typeof currentHsn === 'string' && currentHsn.trim()
+        ? { ...item, metadata: { ...item.metadata, hsn: currentHsn } } : item;
+    });
+    const customer = invoice.customer?.ownerId === user.id ? invoice.customer : null;
     return Response.json({
-      invoice: invoice.customer?.ownerId === user.id
-        ? invoice : { ...invoice, customerId: null, customer: null },
+      invoice: { ...invoice, items, customerId: customer?.id ?? null, customer },
     });
   } catch (error) {
     return serverError(error);
