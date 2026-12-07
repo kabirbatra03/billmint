@@ -21,13 +21,16 @@ export async function GET(request: Request, { id }: { id: string }) {
 }
 
 // Stock edits are sent as per-size changes so they compose with sales recorded
-// meanwhile, including offline bills that have not synced yet.
+// meanwhile. `editId` makes a retried save apply its stock changes only once.
 export async function PATCH(request: Request, { id }: { id: string }) {
   try {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const { name, costPrice, sellingPrice, stockChanges = [] } = await readBody(request);
+    const { editId, name, costPrice, sellingPrice, stockChanges = [] } = await readBody(request);
+    if (typeof editId !== 'string' || !/^[0-9a-z]{16,32}$/.test(editId)) {
+      return apiError('Invalid edit identifier.');
+    }
     if (name !== undefined && (typeof name !== 'string' || !name.trim())) {
       return apiError('Enter a product name.');
     }
@@ -51,6 +54,10 @@ export async function PATCH(request: Request, { id }: { id: string }) {
         with: { variants: true },
       }).sync();
       if (!product) return apiError('Product not found.', 404);
+      const applied = tx.query.stockTransactions.findFirst({
+        where: and(eq(stockTransactions.ownerId, user.id), eq(stockTransactions.referenceId, editId)),
+      }).sync();
+      if (applied) return Response.json({ product });
 
       const now = new Date();
       const updates = [];
@@ -88,6 +95,7 @@ export async function PATCH(request: Request, { id }: { id: string }) {
           type: 'adjustment',
           quantity: change,
           reason: 'Stock edited',
+          referenceId: editId,
           metadata: { previousQty, stockQty },
         }).run();
       }

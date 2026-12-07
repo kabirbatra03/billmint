@@ -11,12 +11,14 @@ import { useBillingSession } from '@/lib/billing-session';
 import { catalogSummary, variantStock } from '@/lib/catalog';
 import { refreshBillingResource, useBillingSnapshot } from '@/lib/offline-billing';
 import { useProduct, type CatalogProduct } from '@/lib/merchant-data';
+import { nanoid } from '@/lib/nanoid';
 
 function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { owner, online } = useBillingSession();
   const unsynced = useBillingSnapshot(owner).data.pending.length > 0;
+  const [editId] = useState(() => nanoid());
   const [baseline] = useState(() => new Map(product.variants.map((variant) => [variant.id, variantStock(variant)])));
   const [name, setName] = useState(product.name);
   const [costPrice, setCostPrice] = useState(String(product.costPrice));
@@ -45,6 +47,7 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
         method: 'PATCH',
         headers: { 'X-BillMint-Owner': owner },
         body: JSON.stringify({
+          editId,
           ...(name.trim() !== product.name && { name: name.trim() }),
           ...(prices[0] !== product.costPrice && { costPrice: prices[0] }),
           ...(prices[1] !== product.sellingPrice && { sellingPrice: prices[1] }),
