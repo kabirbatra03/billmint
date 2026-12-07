@@ -44,9 +44,9 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
         method: 'PATCH',
         headers: { 'X-BillMint-Owner': owner },
         body: JSON.stringify({
-          name: name.trim(),
-          costPrice: prices[0],
-          sellingPrice: prices[1],
+          ...(name.trim() !== product.name && { name: name.trim() }),
+          ...(prices[0] !== product.costPrice && { costPrice: prices[0] }),
+          ...(prices[1] !== product.sellingPrice && { sellingPrice: prices[1] }),
           stockChanges: quantities
             .map(({ variant, qty }) => ({ variantId: variant.id, change: qty - (baseline.get(variant.id) ?? 0) }))
             .filter(({ change }) => change !== 0),
