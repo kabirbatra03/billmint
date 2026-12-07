@@ -57,10 +57,21 @@ test('uploads the saved GST registration and place of supply, including explicit
   assert.equal(checkout.shopGstin, shop.gstin);
   assert.equal(checkout.shopStateCode, '07');
   assert.equal(checkout.placeOfSupply, '27');
-  const unregistered = checkoutForSync(first);
+  const unregistered = checkoutForSync(makePendingBill('local-unregistered', date, [line], null, 0, undefined, null));
   assert.equal(unregistered.shopGstin, null);
   assert.equal(unregistered.shopStateCode, null);
   assert.equal(unregistered.placeOfSupply, null);
+});
+
+test('an unloaded GST profile leaves the server default intact after restoring the bill', () => {
+  for (const placeOfSupply of [undefined, '27']) {
+    const bill = makePendingBill('local-unloaded', date, [line], null, 0, placeOfSupply, undefined);
+    const restored = JSON.parse(JSON.stringify(bill)) as typeof bill;
+    const checkout = checkoutForSync(restored);
+    assert.equal('shopGstin' in checkout, false);
+    assert.equal('shopStateCode' in checkout, false);
+    assert.equal(checkout.placeOfSupply, placeOfSupply);
+  }
 });
 
 test('catalog refresh overlays only pending bills not already applied to the server stock', () => {

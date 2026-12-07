@@ -9,6 +9,7 @@ type CheckoutLine = { quantity: number; unitPrice: number; taxRate: number } & (
 
 export type PendingBill = {
   invoice: InvoiceData;
+  shopProfileUnavailable?: true;
   checkout: {
     clientId: string;
     savedAt: string;
@@ -47,6 +48,7 @@ export function makePendingBill(
   const descriptions = items.map((item) => item.productId === undefined && item.description
     ? `${item.name} — ${item.description}` : item.name);
   return {
+    ...(shop === undefined && { shopProfileUnavailable: true }),
     invoice: {
       id, invoiceNumber: `OFF-${id.slice('local-'.length).toUpperCase()}`, status: 'unsent', pendingSync: true,
       issueDate: savedAt, customer, subtotal, taxAmount, total, metadata: { discountPercent, discountAmount },
@@ -69,12 +71,14 @@ export function makePendingBill(
   };
 }
 
-export function checkoutForSync({ checkout, invoice }: PendingBill) {
+export function checkoutForSync({ checkout, invoice, shopProfileUnavailable }: PendingBill) {
   return {
     ...checkout,
-    shopGstin: invoice.shopGstin,
-    shopStateCode: invoice.shopStateCode,
-    placeOfSupply: invoice.placeOfSupply,
+    ...(!shopProfileUnavailable && {
+      shopGstin: invoice.shopGstin,
+      shopStateCode: invoice.shopStateCode,
+      placeOfSupply: invoice.placeOfSupply,
+    }),
   };
 }
 
