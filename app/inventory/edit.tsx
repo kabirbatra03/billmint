@@ -33,7 +33,8 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
   const [name, setName] = useState(product.name);
   const [costPrice, setCostPrice] = useState(String(product.costPrice));
   const [sellingPrice, setSellingPrice] = useState(String(product.sellingPrice));
-  const [stock, setStock] = useState(() => Object.fromEntries([...baseline].map(([id, qty]) => [id, String(Math.max(0, qty))])));
+  const [initialStock] = useState(() => Object.fromEntries([...baseline].map(([id, qty]) => [id, String(Math.max(0, qty))])));
+  const [stock, setStock] = useState(initialStock);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -63,7 +64,7 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
           ...(prices[1] !== product.sellingPrice && { sellingPrice: prices[1] }),
           stockChanges: quantities
             .map(({ variant, qty }) => ({ variantId: variant.id, change: qty - (baseline.get(variant.id) ?? 0) }))
-            .filter(({ change }) => change !== 0),
+            .filter(({ variantId, change }) => change !== 0 && stock[variantId] !== initialStock[variantId]),
         }),
       });
       await refreshBillingResource(owner, 'products');
