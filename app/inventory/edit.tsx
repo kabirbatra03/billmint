@@ -9,13 +9,14 @@ import { Button } from '@/components/ui/Button';
 import { api } from '@/lib/api';
 import { useBillingSession } from '@/lib/billing-session';
 import { catalogSummary, variantStock } from '@/lib/catalog';
-import { refreshBillingResource } from '@/lib/offline-billing';
+import { refreshBillingResource, useBillingSnapshot } from '@/lib/offline-billing';
 import { useProduct, type CatalogProduct } from '@/lib/merchant-data';
 
 function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { owner, online } = useBillingSession();
+  const unsynced = useBillingSnapshot(owner).data.pending.length > 0;
   const [baseline] = useState(() => new Map(product.variants.map((variant) => [variant.id, variantStock(variant)])));
   const [name, setName] = useState(product.name);
   const [costPrice, setCostPrice] = useState(String(product.costPrice));
@@ -25,7 +26,7 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
   const [error, setError] = useState<string>();
 
   const handleSave = async () => {
-    if (saving || !owner) return;
+    if (saving || !owner || unsynced) return;
     setError(undefined);
     if (!name.trim()) {
       setError('Enter a product name.');
@@ -104,9 +105,13 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
         className="absolute bottom-0 left-0 right-0 px-4 pt-4 bg-card border-t border-border"
         style={{ paddingBottom: insets.bottom + 16 }}
       >
-        {!online && <Text className="text-destructive text-sm mb-2">Reconnect to save stock changes.</Text>}
+        {!online ? (
+          <Text className="text-destructive text-sm mb-2">Reconnect to save stock changes.</Text>
+        ) : unsynced && (
+          <Text className="text-destructive text-sm mb-2">Wait for saved bills to sync before editing stock.</Text>
+        )}
         {error && <Text className="text-destructive text-sm mb-2">{error}</Text>}
-        <Button onPress={handleSave} disabled={!online} loading={saving} className="bg-success rounded-full">
+        <Button onPress={handleSave} disabled={!online || unsynced} loading={saving} className="bg-success rounded-full">
           Save Changes
         </Button>
       </View>
