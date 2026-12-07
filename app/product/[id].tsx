@@ -55,7 +55,19 @@ export default function ProductDetailScreen() {
 
   return (
     <ScreenWrapper scroll={false} className="bg-background">
-      <Header title="Select Variant" />
+      <Header
+        title="Select Variant"
+        right={(
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit item"
+            onPress={() => router.push({ pathname: '/inventory/edit', params: { id: product.id } } as any)}
+            hitSlop={8}
+          >
+            <Text className="text-primary font-semibold">Edit</Text>
+          </Pressable>
+        )}
+      />
 
       <View className="flex-1 px-4 pt-4">
         <View className="items-center mb-6">

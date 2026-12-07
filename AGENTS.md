@@ -18,7 +18,7 @@
 
 ## Navigation
 - Tabs: `Home` · `Stock` · `Scan` · `Cart` · `More` (`app/(tabs)/_layout.tsx`)
-- Modals: `/scan`, `/scan/quick-bill`, `/inventory/add`, `/inventory/search`, `/product/[id]`, `/customer/select`, `/invoice/review`, `/invoice/success`, `/settings`
+- Modals: `/scan`, `/scan/quick-bill`, `/inventory/add`, `/inventory/edit`, `/inventory/search`, `/product/[id]`, `/customer/select`, `/invoice/review`, `/invoice/success`, `/settings`
 - Auth gate: `AuthProvider` redirects unauthenticated users to `/(onboarding)/language`.
 
 ## Database
