@@ -9,9 +9,10 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Barcode, Camera, Send, ChevronDown, ChevronRight, Sparkles } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
-import { categories, type Category } from '@/constants/catalog';
+import { categories, formatCurrency, type Category } from '@/constants/catalog';
 import { api } from '@/lib/api';
 import { barcodeMatches } from '@/lib/barcode';
+import { parseInventoryDescription, type InventoryDescription } from '@/lib/inventory-description';
 import { useProducts } from '@/lib/merchant-data';
 
 type TabMode = 'AI' | 'Form';
@@ -30,9 +31,9 @@ const units: Unit[] = ['pcs', 'kg', 'm', 'box'];
 const gstRates: GstRate[] = ['0%', '5%', '12%', '18%', '28%'];
 
 const aiExamples = [
-  '“Add 50 Banarasi kurtis in size L and XL, cost ₹1200, selling ₹2499.”',
-  '“Purchased 30 Linen shirts size M and L at ₹950 each, sell at ₹1899.”',
-  '“Restock Cotton printed kurtis 20 pieces all sizes, cost ₹650, MRP ₹1299.”',
+  'Banarasi kurtis, sizes L and XL, qty 25 each, cost ₹1200, price ₹2499.',
+  'Linen shirts, sizes M: 10 and L: 20, cost Rs 950, sell at ₹1899.',
+  'Restock Cotton printed kurtis, 20 pieces, cost ₹650, MRP ₹1299.',
 ];
 
 function Toggle({
@@ -101,18 +102,46 @@ function splitVariantNames(names: string) {
   return names.split(',').map((name) => name.trim());
 }
 
+function DescriptionPreview({ draft }: { draft: InventoryDescription }) {
+  const fields = [
+    ['Product name', draft.name],
+    ['Category', draft.category],
+    ['SKU', draft.sku],
+    ['Cost price', draft.costPrice === undefined ? undefined : formatCurrency(draft.costPrice)],
+    ['Selling price', draft.sellingPrice === undefined ? undefined : formatCurrency(draft.sellingPrice)],
+    ['MRP', draft.mrp === undefined || draft.mrp === draft.sellingPrice ? undefined : `${formatCurrency(draft.mrp)} (not saved separately)`],
+    ['Quantity', draft.quantity === undefined ? undefined : String(draft.quantity)],
+    ...draft.sizes.map(({ name, quantity }) => [`Size ${name}`, quantity === undefined ? 'Set quantity in the form' : String(quantity)]),
+  ];
+
+  return (
+    <Card className="border-primary/20 gap-2">
+      <View className="flex-row items-center gap-2">
+        <Sparkles size={18} color={colors.light.primary} />
+        <Text className="text-foreground font-semibold">Parsed preview</Text>
+      </View>
+      {fields.map(([label, value]) => value === undefined ? null : (
+        <Text key={label} className="text-muted-foreground text-sm">{label}: {value}</Text>
+      ))}
+    </Card>
+  );
+}
+
 export default function AddItemScreen() {
   const router = useRouter();
-  const { sku: incomingSku, capturedAt } = useLocalSearchParams<{ sku?: string; capturedAt?: string }>();
+  const { sku: incomingSku, capturedAt, mode: incomingMode } = useLocalSearchParams<{
+    sku?: string; capturedAt?: string; mode?: string;
+  }>();
   const { data: products, loading: loadingProducts } = useProducts();
   const insets = useSafeAreaInsets();
-  const [mode, setMode] = useState<TabMode>('Form');
+  const [mode, setMode] = useState<TabMode>(incomingMode === 'ai' ? 'AI' : 'Form');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
 
   // AI state
   const [aiInput, setAiInput] = useState('');
-  const [parsedPreview, setParsedPreview] = useState<string | null>(null);
+  const [parsedPreview, setParsedPreview] = useState<InventoryDescription | null>(null);
+  const [totalToAllocate, setTotalToAllocate] = useState<number>();
 
   // Form state
   const [productName, setProductName] = useState('');
@@ -161,13 +190,38 @@ export default function AddItemScreen() {
     });
   };
 
+  const updateAiInput = (description: string) => {
+    setAiInput(description);
+    setParsedPreview(null);
+    setError(undefined);
+  };
+
   const handleAiSend = () => {
-    if (!aiInput.trim()) return;
-    setParsedPreview(
-      `Parsed: ${aiInput.trim().slice(0, 60)}${
-        aiInput.trim().length > 60 ? '…' : ''
-      } — review details before saving.`
-    );
+    const draft = parseInventoryDescription(aiInput);
+    setParsedPreview(draft);
+    setError(draft ? undefined : 'Enter a description with a product name.');
+  };
+
+  const applyDescription = () => {
+    if (!parsedPreview) return;
+    const { name, category, sku, costPrice, sellingPrice, quantity, sizes } = parsedPreview;
+    setProductName(name);
+    if (category) setCategory(category);
+    if (sku) setSku(sku);
+    if (costPrice !== undefined) setCostPrice(String(costPrice));
+    if (sellingPrice !== undefined) setSellingPrice(String(sellingPrice));
+    if (sizes.length) {
+      setProductType('Has Sizes');
+      setVariantDraft({
+        names: sizes.map(({ name }) => name).join(', '),
+        quantities: sizes.map(({ quantity }) => quantity === undefined ? '' : String(quantity)),
+      });
+    } else if (quantity !== undefined) {
+      setProductType('Free Size / Single');
+      setOpeningStock(String(quantity));
+    }
+    setTotalToAllocate(sizes.some(({ quantity }) => quantity === undefined) ? quantity : undefined);
+    setMode('Form');
   };
 
   const handleSave = async () => {
@@ -179,6 +233,10 @@ export default function AddItemScreen() {
     }
     if (!isSingle && !sizes.length) {
       setError('Enter at least one variant.');
+      return;
+    }
+    if (!isSingle && totalToAllocate !== undefined && sizes.some(({ index }) => !variantDraft.quantities[index]?.trim())) {
+      setError(`Enter a quantity for each size to allocate the ${totalToAllocate} units.`);
       return;
     }
     const prices = [Number(costPrice), Number(sellingPrice)];
@@ -219,12 +277,15 @@ export default function AddItemScreen() {
 
           {mode === 'AI' ? (
             <View className="gap-5">
+              <Text className="text-muted-foreground text-sm">
+                Use a plain-English description to prefill the form on this device. Review the details before saving.
+              </Text>
               <Card className="bg-success-light border-success/20 gap-3">
                 <Text className="text-success font-semibold text-sm">Try saying:</Text>
                 {aiExamples.map((example) => (
                   <Pressable
                     key={example}
-                    onPress={() => setAiInput(example.replace(/[“”]/g, ''))}
+                    onPress={() => updateAiInput(example)}
                     className="active:opacity-70"
                   >
                     <Text className="text-success text-sm leading-5">{example}</Text>
@@ -244,9 +305,11 @@ export default function AddItemScreen() {
                     multiline
                     numberOfLines={4}
                     value={aiInput}
-                    onChangeText={setAiInput}
+                    onChangeText={updateAiInput}
                   />
                   <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Parse description"
                     onPress={handleAiSend}
                     className="w-10 h-10 rounded-full bg-primary items-center justify-center active:opacity-90"
                   >
@@ -255,20 +318,7 @@ export default function AddItemScreen() {
                 </View>
               </View>
 
-              {parsedPreview && (
-                <Card className="border-primary/20 gap-2">
-                  <View className="flex-row items-center gap-2">
-                    <Sparkles size={18} color={colors.light.primary} />
-                    <Text className="text-foreground font-semibold">Parsed preview</Text>
-                  </View>
-                  <Text className="text-muted-foreground text-sm">{parsedPreview}</Text>
-                  <View className="h-20 rounded-xl bg-muted items-center justify-center">
-                    <Text className="text-muted-foreground text-sm">
-                      Product preview placeholder
-                    </Text>
-                  </View>
-                </Card>
-              )}
+              {parsedPreview && <DescriptionPreview draft={parsedPreview} />}
             </View>
           ) : (
             <View className="gap-5">
@@ -330,6 +380,9 @@ export default function AddItemScreen() {
 
               {!isSingle && (
                 <>
+                  {totalToAllocate !== undefined && (
+                    <Text className="text-muted-foreground text-sm">Distribute the {totalToAllocate} units across these sizes.</Text>
+                  )}
                   <Input
                     label="Variants"
                     accessibilityLabel="Variants"
@@ -448,8 +501,8 @@ export default function AddItemScreen() {
         >
           {error && <Text className="text-destructive text-sm mb-2">{error}</Text>}
           <Button
-            onPress={mode === 'Form' ? handleSave : () => setMode('Form')}
-            disabled={mode === 'Form' && (conflicts.length > 0 || loadingProducts)}
+            onPress={mode === 'Form' ? handleSave : applyDescription}
+            disabled={mode === 'Form' ? conflicts.length > 0 || loadingProducts : !parsedPreview}
             loading={saving}
             className="bg-success rounded-full"
           >

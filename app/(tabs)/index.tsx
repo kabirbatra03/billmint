@@ -174,7 +174,7 @@ export default function HomeScreen() {
 
         {/* AI Assistant */}
         <Pressable
-          onPress={() => router.push('/inventory/add' as any)}
+          onPress={() => router.push({ pathname: '/inventory/add', params: { mode: 'ai' } })}
           className="active:opacity-90"
         >
           <Card className="gap-3 border-primary/20">
@@ -188,11 +188,11 @@ export default function HomeScreen() {
               <Badge variant="success">New</Badge>
             </View>
             <Text className="text-muted-foreground text-sm leading-5">
-              “Add 50 Banarasi kurtis in size L and XL at ₹1200 cost, ₹2499 selling price.”
+              “Banarasi kurtis, sizes L and XL, qty 25 each, cost ₹1200, price ₹2499.”
             </Text>
             <View className="flex-row items-center gap-1">
               <Text className="text-primary text-sm font-semibold">
-                Update inventory with natural language
+                Prefill the Add Item form from a description
               </Text>
               <ChevronRight size={16} color={colors.light.primary} />
             </View>
