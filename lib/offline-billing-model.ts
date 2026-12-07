@@ -82,7 +82,7 @@ export function checkoutForSync({ checkout, invoice, shopProfileUnavailable }: P
   };
 }
 
-function soldQuantities(bills: PendingBill[]) {
+export function soldQuantities(bills: PendingBill[]) {
   const quantities = new Map<string, number>();
   for (const bill of bills) {
     for (const line of bill.checkout.items) {
