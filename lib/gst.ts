@@ -32,3 +32,18 @@ export function gstinStateCode(gstin: string) {
   const checkValue = (radix - sum % radix) % radix;
   return checkValue === parseInt(gstin[14], radix) ? code : undefined;
 }
+
+export function invoiceGstRows({
+  shopGstin, shopStateCode, placeOfSupply, taxAmount,
+}: {
+  shopGstin: string | null;
+  shopStateCode: string | null;
+  placeOfSupply: string | null;
+  taxAmount: number;
+}) {
+  if (!shopGstin || !shopStateCode || !placeOfSupply) return [['GST', taxAmount]] as const;
+  if (shopStateCode !== placeOfSupply) return [['IGST', taxAmount]] as const;
+  const paise = Math.round(taxAmount * 100);
+  const central = Math.ceil(paise / 2);
+  return [['CGST', central / 100], ['SGST', (paise - central) / 100]] as const;
+}

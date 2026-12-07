@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/auth';
+import type { SalesPeriod, SalesReport } from '@/lib/sales-reports';
 import type { Customer, Invoice, InvoiceItem, Product, ProductVariant } from '@/db/schema';
 
 type ProductData = Pick<Product, 'id' | 'name' | 'sku' | 'description' | 'metadata'>;
@@ -52,6 +53,8 @@ export const useProducts = () => useResource<CatalogProduct[]>('/api/products', 
 export const useCustomers = () => useResource<CustomerData[]>('/api/customers', 'customers');
 export const useShopTaxProfile = () => useResource<ShopTaxProfile | null>('/api/shop-tax-profile', 'profile');
 export const useInvoices = () => useResource<InvoiceData[]>('/api/invoices', 'invoices');
+export const useSalesReport = (period: SalesPeriod, date: string) =>
+  useResource<SalesReport>(`/api/reports/sales?period=${period}&date=${encodeURIComponent(date)}`, 'report');
 export const useProduct = (id?: string) =>
   useResource<CatalogProduct>(id ? `/api/products/${encodeURIComponent(id)}` : null, 'product');
 export const useInvoice = (id?: string) =>
