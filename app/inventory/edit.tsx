@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -132,14 +132,25 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
 export default function EditItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, loading } = useProduct(id);
+  const { owner, online } = useBillingSession();
+  // Stock edits are applied as changes from this baseline, so load the latest
+  // server counts before the form captures it.
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!owner || !online) {
+      setFresh(true);
+      return;
+    }
+    refreshBillingResource(owner, 'products').catch(() => {}).finally(() => setFresh(true));
+  }, [owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <ScreenWrapper scroll={false}>
       <Header title="Edit Item" />
-      {data ? (
+      {data && fresh ? (
         <EditItemForm key={data.id} product={catalogSummary(data)} />
       ) : (
-        <Text className="text-muted-foreground p-4">{error ?? (loading ? 'Loading product…' : 'Product not found.')}</Text>
+        <Text className="text-muted-foreground p-4">{error ?? (loading || !fresh ? 'Loading product…' : 'Product not found.')}</Text>
       )}
     </ScreenWrapper>
   );
