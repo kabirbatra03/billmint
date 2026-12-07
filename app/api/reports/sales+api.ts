@@ -1,9 +1,19 @@
-import { and, desc, eq, gte, lt, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, ne } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { invoices } from '@/db/schema';
+import { invoiceItems, invoices } from '@/db/schema';
 import { apiError, serverError } from '@/lib/api-server';
 import { salesPeriodRange, summarizeSales } from '@/lib/sales-reports';
 import { requireUser } from '@/lib/session-server';
+
+function fetchInvoiceItems(ids: string[]) {
+  return db.select({
+    invoiceId: invoiceItems.invoiceId,
+    productId: invoiceItems.productId,
+    description: invoiceItems.description,
+    quantity: invoiceItems.quantity,
+    total: invoiceItems.total,
+  }).from(invoiceItems).where(inArray(invoiceItems.invoiceId, ids)).all();
+}
 
 export async function GET(request: Request) {
   try {
@@ -17,7 +27,7 @@ export async function GET(request: Request) {
       ? salesPeriodRange(period, date) : null;
     if (!range) return apiError('Use period=daily with date=YYYY-MM-DD or period=monthly with date=YYYY-MM.');
 
-    const rows = await db.query.invoices.findMany({
+    const rows = db.query.invoices.findMany({
       where: and(
         eq(invoices.ownerId, user.id),
         ne(invoices.status, 'cancelled'),
@@ -26,13 +36,25 @@ export async function GET(request: Request) {
       ),
       orderBy: [desc(invoices.issueDate), desc(invoices.invoiceNumber)],
       columns: {
-        issueDate: true, subtotal: true, taxAmount: true, total: true, metadata: true,
+        id: true, issueDate: true, subtotal: true, taxAmount: true, total: true, metadata: true,
         shopGstin: true, shopStateCode: true, placeOfSupply: true,
       },
-      with: { items: { columns: { productId: true, description: true, quantity: true, total: true } } },
-    });
+    }).sync();
 
-    return Response.json({ report: summarizeSales(rows) }, { headers: { 'Cache-Control': 'no-store' } });
+    const ids = rows.map(({ id }) => id);
+    const itemsByInvoiceId = new Map<string, Omit<ReturnType<typeof fetchInvoiceItems>[number], 'invoiceId'>[]>();
+    const batchSize = 500;
+    for (let offset = 0; offset < ids.length; offset += batchSize) {
+      const items = fetchInvoiceItems(ids.slice(offset, offset + batchSize));
+      for (const { invoiceId, ...item } of items) {
+        const group = itemsByInvoiceId.get(invoiceId);
+        if (group) group.push(item);
+        else itemsByInvoiceId.set(invoiceId, [item]);
+      }
+    }
+
+    const report = summarizeSales(rows.map((row) => ({ ...row, items: itemsByInvoiceId.get(row.id) ?? [] })));
+    return Response.json({ report }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return serverError(error);
   }
