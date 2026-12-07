@@ -127,3 +127,13 @@ export function acknowledgeBill(data: BillingData, invoice: InvoiceData): Billin
     stockVersion: data.stockVersion + 1,
   };
 }
+
+export function rejectBill(data: BillingData, id: string, message: string): BillingData {
+  const bill = data.pending.find((item) => item.invoice.id === id);
+  if (!bill || bill.invoice.pendingSyncError === message) return data;
+  return {
+    ...data,
+    pending: data.pending.map((item) => item === bill
+      ? { ...item, invoice: { ...item.invoice, pendingSyncError: message } } : item),
+  };
+}

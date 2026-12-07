@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acknowledgeBill, availableProducts, emptyBillingData, enqueueBill, makePendingBill } from './offline-billing-model';
+import { acknowledgeBill, availableProducts, emptyBillingData, enqueueBill, makePendingBill, rejectBill } from './offline-billing-model';
 
 const catalog = [{
   id: 'product', name: 'Cotton Tote', sku: 'TOTE', description: null, metadata: {},
@@ -37,4 +37,15 @@ test('acknowledging the same bill twice updates its number and moves stock only 
   assert.deepEqual(acknowledged.receipts, [confirmed]);
   assert.equal(availableProducts(acknowledged)?.[0].variants[0].metadata?.stockQty, 1);
   assert.equal(acknowledgeBill(acknowledged, confirmed), acknowledged);
+});
+
+test('a rejected bill stays reserved with its error when a later bill is acknowledged', () => {
+  const saved = enqueueBill(enqueueBill({ ...emptyBillingData, products: catalog }, first), second);
+  const rejected = rejectBill(saved, first.invoice.id, 'Not enough stock.');
+  assert.deepEqual(rejected.pending.map(({ invoice }) => invoice.id), [first.invoice.id, second.invoice.id]);
+  const uploaded = { ...second.invoice, pendingSync: false, invoiceNumber: 'INV-0001' };
+  const updated = acknowledgeBill(rejected, uploaded);
+  assert.equal(updated.pending[0].invoice.pendingSyncError, 'Not enough stock.');
+  assert.equal(updated.receipts[0], uploaded);
+  assert.equal(availableProducts(updated)?.[0].variants[0].metadata?.stockQty, 1);
 });

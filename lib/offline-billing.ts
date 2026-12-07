@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { readBillingValue, subscribeBillingStorage, withBillingLock, writeBillingValue } from '@/lib/billing-storage';
-import { acknowledgeBill, emptyBillingData, enqueueBill, type BillingData, type PendingBill } from '@/lib/offline-billing-model';
+import { acknowledgeBill, emptyBillingData, enqueueBill, rejectBill, type BillingData, type PendingBill } from '@/lib/offline-billing-model';
 import type { InvoiceData, ShopTaxProfile } from '@/lib/merchant-data';
 
 type Snapshot = {
@@ -177,10 +177,18 @@ export function syncBilling(owner: string) {
     try {
       for (const bill of readData(owner).pending) {
         if (signingOut.has(owner) || cachedBillingSession()?.owner !== owner) return;
-        const { invoice } = await billingApi<{ invoice: InvoiceData }>(owner, '/api/invoices', {
-          method: 'POST',
-          body: JSON.stringify(bill.checkout),
-        });
+        let invoice: InvoiceData;
+        try {
+          ({ invoice } = await billingApi<{ invoice: InvoiceData }>(owner, '/api/invoices', {
+            method: 'POST',
+            body: JSON.stringify(bill.checkout),
+          }));
+        } catch (error) {
+          if (!(error instanceof ApiError) || ![400, 404, 409].includes(error.status)) throw error;
+          await updateBilling(owner, (data) => rejectBill(data, bill.invoice.id, error.message));
+          publish(owner, { ...snapshot(owner), unreachable: false });
+          continue;
+        }
         if (invoice?.id !== bill.invoice.id || !invoice.invoiceNumber?.startsWith('INV-')) {
           throw new Error('The server did not confirm this bill.');
         }

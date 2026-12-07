@@ -16,6 +16,7 @@ export type InvoiceData = Pick<Invoice, 'id' | 'invoiceNumber' | 'status' | 'sub
   'shopGstin' | 'shopStateCode' | 'placeOfSupply'> & {
   issueDate: string;
   pendingSync?: boolean;
+  pendingSyncError?: string;
   customer: CustomerData | null;
   items: Pick<InvoiceItem, 'id' | 'description' | 'quantity' | 'unitPrice' | 'total' | 'metadata'>[];
 };

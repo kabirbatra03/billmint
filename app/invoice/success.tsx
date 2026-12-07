@@ -36,6 +36,7 @@ export default function InvoiceSuccessScreen() {
               {invoice.pendingSync
                 ? <Text className="text-amber-900">Saved on this device · Not synced</Text>
                 : <InvoiceStatusBadge status={invoice.status} className="self-center" />}
+              {invoice.pendingSyncError && <Text className="text-center text-destructive">{invoice.pendingSyncError}</Text>}
               <Text className="text-base text-muted-foreground">{invoice.customer?.name ?? 'Walk-in customer'}</Text>
               <Text className="text-muted-foreground text-sm">
                 {new Date(invoice.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}

@@ -6,6 +6,8 @@ export function OfflineBillingBanner() {
   const { owner, online } = useBillingSession();
   const { data, syncError, storageError, unreachable } = useBillingSnapshot(owner);
   const pending = data.pending.length;
+  const rejection = data.pending.find(({ invoice }) => invoice.pendingSyncError)?.invoice;
+  const issue = syncError ?? (rejection && `${rejection.invoiceNumber}: ${rejection.pendingSyncError}`);
   const offline = !online || unreachable;
   if (!owner || (!offline && !pending && !storageError)) return null;
 
@@ -18,9 +20,9 @@ export function OfflineBillingBanner() {
           </Text>
         )}
         {storageError && <Text className="text-amber-950">{storageError}</Text>}
-        {!offline && pending > 0 && syncError && (
+        {!offline && pending > 0 && issue && (
           <Pressable accessibilityRole="button" onPress={() => void syncBilling(owner).then(() => refreshBillingResource(owner, 'products'))}>
-            <Text className="text-amber-950">{syncError} Tap to retry.</Text>
+            <Text className="text-amber-950">{issue} Tap to retry.</Text>
           </Pressable>
         )}
       </View>
