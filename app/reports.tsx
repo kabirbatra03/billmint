@@ -5,8 +5,9 @@ import { Header } from '@/components/ui/Header';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { formatCurrency } from '@/constants/catalog';
 import { colors } from '@/constants/colors';
+import { useBillingSession } from '@/lib/billing-session';
 import { useSalesReport } from '@/lib/merchant-data';
-import { salesPeriodKey, shiftSalesPeriod, type SalesPeriod, type SalesReport } from '@/lib/sales-reports';
+import { salesPeriodKey, salesReportOfflineMessage, shiftSalesPeriod, type SalesPeriod, type SalesReport } from '@/lib/sales-reports';
 
 const periods = [{ value: 'daily', label: 'Daily' }, { value: 'monthly', label: 'Monthly' }] as const;
 
@@ -108,7 +109,9 @@ export default function ReportsScreen() {
   }));
   const { period, date } = selection;
   const currentPeriod = salesPeriodKey(period);
+  const { online } = useBillingSession();
   const { data, error, loading, refresh } = useSalesReport(period, date);
+  const offlineMessage = salesReportOfflineMessage(online, data);
 
   return (
     <ScreenWrapper>
@@ -157,13 +160,19 @@ export default function ReportsScreen() {
             </Pressable>
           )}
         </Card>
+        {offlineMessage && (
+          <Card className="items-center gap-2">
+            <Text accessibilityLiveRegion="polite" className="font-bold text-foreground">You're offline</Text>
+            <Text className="text-center text-sm text-muted-foreground">{offlineMessage}</Text>
+          </Card>
+        )}
         {loading && (
           <Card className="flex-row items-center justify-center gap-2">
             <ActivityIndicator color={colors.light.primary} />
             <Text className="text-sm text-muted-foreground">Loading sales…</Text>
           </Card>
         )}
-        {error && (
+        {!offlineMessage && error && (
           <Card className="items-center gap-2">
             <Text className="font-bold text-foreground">Couldn’t load the sales report</Text>
             <Text className="text-center text-sm text-muted-foreground">{error}</Text>
