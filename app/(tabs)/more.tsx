@@ -36,7 +36,7 @@ const menuItems = [
     iconColor: colors.light.primary,
   },
   { icon: FileText, title: 'Invoices & Bills', route: '/invoices', iconBg: '#f0fdfa', iconColor: '#0d9488' },
-  { icon: Chart, title: 'Reports & Analytics', subtitle: 'Sales trends, top products', iconBg: '#eff6ff', iconColor: '#3b82f6' },
+  { icon: Chart, title: 'Reports & Analytics', subtitle: 'Daily and monthly sales', route: '/reports', iconBg: '#eff6ff', iconColor: '#3b82f6' },
   { icon: Barcode, title: 'Barcode Scanner', subtitle: 'Quick scan to add or find', route: '/scan', iconBg: '#f5f3ff', iconColor: '#8b5cf6' },
   { icon: Package, title: 'Categories', subtitle: 'Manage product categories', iconBg: '#fff7ed', iconColor: '#f97316' },
   { icon: Users, title: 'Vendors', subtitle: 'Track suppliers & purchases', iconBg: '#fef2f2', iconColor: '#ef4444' },

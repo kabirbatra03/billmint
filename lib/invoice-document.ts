@@ -1,5 +1,5 @@
 import { formatCurrency } from '@/constants/catalog';
-import { gstStateName } from '@/lib/gst';
+import { gstStateName, invoiceGstRows } from '@/lib/gst';
 import type { InvoiceData } from '@/lib/merchant-data';
 
 const entities: Record<string, string> = {
@@ -8,15 +8,6 @@ const entities: Record<string, string> = {
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => entities[character]);
-}
-
-function gstRows(invoice: InvoiceData) {
-  const { shopGstin, shopStateCode, placeOfSupply, taxAmount } = invoice;
-  if (!shopGstin || !shopStateCode || !placeOfSupply) return [['GST', taxAmount]] as const;
-  if (shopStateCode !== placeOfSupply) return [['IGST', taxAmount]] as const;
-  const paise = Math.round(taxAmount * 100);
-  const central = Math.ceil(paise / 2);
-  return [['CGST', central / 100], ['SGST', (paise - central) / 100]] as const;
 }
 
 export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined) {
@@ -81,7 +72,7 @@ export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined
     <tr><th>Subtotal</th><td class="numeric">${formatCurrency(invoice.subtotal)}</td></tr>
     ${typeof discount === 'number' && discount > 0
       ? `<tr><th>Discount</th><td class="numeric">−${formatCurrency(discount)}</td></tr>` : ''}
-    ${gstRows(invoice).map(([label, amount]) =>
+    ${invoiceGstRows(invoice).map(([label, amount]) =>
       `<tr><th>${label}</th><td class="numeric">${formatCurrency(amount)}</td></tr>`).join('')}
     <tr class="total"><th>Total</th><td class="numeric">${formatCurrency(invoice.total)}</td></tr>
   </table>
