@@ -54,7 +54,7 @@ function Toggle({
             key={option}
             onPress={() => onChange(option)}
             className={`flex-1 py-2 rounded-full items-center justify-center ${
-              active ? 'bg-card shadow-sm' : ''
+              active ? 'bg-card shadow-sm' : 'shadow-none'
             }`}
           >
             <Text className={`text-sm font-semibold ${active ? 'text-primary' : 'text-muted-foreground'}`}>
