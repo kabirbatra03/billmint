@@ -10,7 +10,7 @@ import { colors } from '@/constants/colors';
 import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { useBillingSession } from '@/lib/billing-session';
-import { gstStateName, gstStates } from '@/lib/gst';
+import { gstStateName, gstStates, invoiceGstRows } from '@/lib/gst';
 import { useCustomers, useShopTaxProfile } from '@/lib/merchant-data';
 import { invoiceTotals } from '@/lib/money';
 import { nanoid } from '@/lib/nanoid';
@@ -33,7 +33,14 @@ export default function InvoiceReviewScreen() {
   const { data: shop } = useShopTaxProfile();
   const [placeOfSupply, setPlaceOfSupply] = useState<string>();
   const [choosingSupply, setChoosingSupply] = useState(false);
-  const supplyName = gstStateName(placeOfSupply ?? shop?.stateCode ?? '');
+  const supplyCode = placeOfSupply ?? shop?.stateCode ?? null;
+  const supplyName = gstStateName(supplyCode ?? '');
+  const gstRows = invoiceGstRows({
+    shopGstin: shop?.gstin ?? null,
+    shopStateCode: shop?.stateCode ?? null,
+    placeOfSupply: supplyCode,
+    taxAmount,
+  });
 
   const [error, setError] = useState<string>();
   const validDiscount = Number.isFinite(Number(discountInput)) && Number(discountInput) >= 0 && Number(discountInput) <= 100;
@@ -148,10 +155,12 @@ export default function InvoiceReviewScreen() {
               </View>
             </View>
 
-            <View className="flex-row justify-between items-center">
-              <Text className="text-muted-foreground text-sm">GST</Text>
-              <Text className="text-foreground font-semibold text-sm">{formatCurrency(taxAmount)}</Text>
-            </View>
+            {gstRows.map(([label, amount]) => (
+              <View key={label} className="flex-row justify-between items-center">
+                <Text className="text-muted-foreground text-sm">{label}</Text>
+                <Text className="text-foreground font-semibold text-sm">{formatCurrency(amount)}</Text>
+              </View>
+            ))}
 
             <View className="flex-row justify-between items-center pt-2 border-t border-border">
               <Text className="text-foreground font-bold text-base">Total</Text>
