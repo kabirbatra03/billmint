@@ -1,7 +1,7 @@
 import { db } from '@/db/client';
 import { customers, invoiceItems, invoices, products, productVariants, shopTaxProfiles, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
-import { gstStateName } from '@/lib/gst';
+import { gstinStateCode, gstStateName } from '@/lib/gst';
 import { nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply } = await readBody(request);
+    const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply, shopGstin, shopStateCode } = await readBody(request);
     if (clientId !== undefined && (typeof clientId !== 'string' || !/^local-[0-9a-z]{24}$/.test(clientId))) {
       return apiError('Invalid local invoice identifier.');
     }
@@ -53,7 +53,18 @@ export async function POST(request: Request) {
     if (!isPercentage(discountPercent)) {
       return apiError('Discount percentage must be between 0 and 100.');
     }
-    if (placeOfSupply !== undefined &&
+    let savedShop: { gstin: string | null; stateCode: string | null } | undefined;
+    if (clientId && (shopGstin !== undefined || shopStateCode !== undefined)) {
+      if (shopGstin === null && shopStateCode === null) {
+        savedShop = { gstin: null, stateCode: null };
+      } else if (typeof shopGstin === 'string' && typeof shopStateCode === 'string' &&
+        gstinStateCode(shopGstin) === shopStateCode) {
+        savedShop = { gstin: shopGstin, stateCode: shopStateCode };
+      } else {
+        return apiError('Invalid saved shop GST details.');
+      }
+    }
+    if (placeOfSupply !== undefined && !(savedShop && placeOfSupply === null) &&
       (typeof placeOfSupply !== 'string' || !gstStateName(placeOfSupply))) {
       return apiError('Select a valid place of supply.');
     }
@@ -144,7 +155,9 @@ export async function POST(request: Request) {
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
       }).from(invoices).where(eq(invoices.ownerId, user.id)).get()?.last ?? 0;
       const invoiceNumber = `INV-${String(sequence + 1).padStart(4, '0')}`;
-      const shop = tx.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
+      const shop = savedShop ?? tx.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
+      const supply = typeof placeOfSupply === 'string' ? placeOfSupply
+        : savedShop && placeOfSupply === null ? null : shop?.stateCode ?? null;
 
       tx.insert(invoices).values({
         id: invoiceId,
@@ -159,7 +172,7 @@ export async function POST(request: Request) {
         taxAmount,
         shopGstin: shop?.gstin ?? null,
         shopStateCode: shop?.stateCode ?? null,
-        placeOfSupply: placeOfSupply ?? shop?.stateCode ?? null,
+        placeOfSupply: supply,
         total,
         metadata: { discountPercent, discountAmount },
       }).run();

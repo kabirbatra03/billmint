@@ -69,6 +69,15 @@ export function makePendingBill(
   };
 }
 
+export function checkoutForSync({ checkout, invoice }: PendingBill) {
+  return {
+    ...checkout,
+    shopGstin: invoice.shopGstin,
+    shopStateCode: invoice.shopStateCode,
+    placeOfSupply: invoice.placeOfSupply,
+  };
+}
+
 function soldQuantities(bills: PendingBill[]) {
   const quantities = new Map<string, number>();
   for (const bill of bills) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acknowledgeBill, availableProducts, emptyBillingData, enqueueBill, makePendingBill, rejectBill } from './offline-billing-model';
+import { acknowledgeBill, availableProducts, checkoutForSync, emptyBillingData, enqueueBill, makePendingBill, rejectBill } from './offline-billing-model';
 
 const catalog = [{
   id: 'product', name: 'Cotton Tote', sku: 'TOTE', description: null, metadata: {},
@@ -48,4 +48,17 @@ test('a rejected bill stays reserved with its error when a later bill is acknowl
   assert.equal(updated.pending[0].invoice.pendingSyncError, 'Not enough stock.');
   assert.equal(updated.receipts[0], uploaded);
   assert.equal(availableProducts(updated)?.[0].variants[0].metadata?.stockQty, 1);
+});
+
+test('uploads the saved GST registration and place of supply, including explicit nulls', () => {
+  const shop = { gstin: '07ABCDE1234F1ZH', stateCode: '07' };
+  const registered = makePendingBill('local-gst', date, [line], null, 0, '27', shop);
+  const checkout = checkoutForSync(JSON.parse(JSON.stringify(registered)));
+  assert.equal(checkout.shopGstin, shop.gstin);
+  assert.equal(checkout.shopStateCode, '07');
+  assert.equal(checkout.placeOfSupply, '27');
+  const unregistered = checkoutForSync(first);
+  assert.equal(unregistered.shopGstin, null);
+  assert.equal(unregistered.shopStateCode, null);
+  assert.equal(unregistered.placeOfSupply, null);
 });

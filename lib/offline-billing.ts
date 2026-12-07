@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { readBillingValue, subscribeBillingStorage, withBillingLock, writeBillingValue } from '@/lib/billing-storage';
-import { acknowledgeBill, emptyBillingData, enqueueBill, rejectBill, type BillingData, type PendingBill } from '@/lib/offline-billing-model';
+import { acknowledgeBill, checkoutForSync, emptyBillingData, enqueueBill, rejectBill, type BillingData, type PendingBill } from '@/lib/offline-billing-model';
 import type { InvoiceData, ShopTaxProfile } from '@/lib/merchant-data';
 
 type Snapshot = {
@@ -181,7 +181,7 @@ export function syncBilling(owner: string) {
         try {
           ({ invoice } = await billingApi<{ invoice: InvoiceData }>(owner, '/api/invoices', {
             method: 'POST',
-            body: JSON.stringify(bill.checkout),
+            body: JSON.stringify(checkoutForSync(bill)),
           }));
         } catch (error) {
           if (!(error instanceof ApiError) || ![400, 404, 409].includes(error.status)) throw error;
