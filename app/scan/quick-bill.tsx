@@ -56,7 +56,7 @@ export default function QuickBillScreen() {
       image: '📝',
     });
 
-    router.push('/(tabs)/cart');
+    router.dismissTo('/(tabs)/cart');
   }
 
   return (
