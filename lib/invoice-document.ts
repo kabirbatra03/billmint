@@ -1,4 +1,5 @@
 import { formatCurrency } from '@/constants/catalog';
+import { gstStateName } from '@/lib/gst';
 import type { InvoiceData } from '@/lib/merchant-data';
 
 const entities: Record<string, string> = {
@@ -9,12 +10,23 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => entities[character]);
 }
 
+function gstRows(invoice: InvoiceData) {
+  const { shopGstin, shopStateCode, placeOfSupply, taxAmount } = invoice;
+  if (!shopGstin || !shopStateCode || !placeOfSupply) return [['GST', taxAmount]] as const;
+  if (shopStateCode !== placeOfSupply) return [['IGST', taxAmount]] as const;
+  const paise = Math.round(taxAmount * 100);
+  const central = Math.ceil(paise / 2);
+  return [['CGST', central / 100], ['SGST', (paise - central) / 100]] as const;
+}
+
 export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined) {
   const number = escapeHtml(invoice.invoiceNumber);
   const date = new Date(invoice.issueDate).toLocaleDateString('en-IN', {
     day: 'numeric', month: 'short', year: 'numeric',
   });
   const discount = invoice.metadata?.discountAmount;
+  const supplyCode = invoice.placeOfSupply;
+  const supplyName = supplyCode && gstStateName(supplyCode);
   const items = invoice.items.map((item) => {
     const { size, hsn, taxRate } = item.metadata ?? {};
     const description = typeof size === 'string' && size !== 'Default'
@@ -54,10 +66,12 @@ export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined
   <header>
     <h1>Invoice ${number}</h1>
     ${issuer ? `<p>Issued by ${escapeHtml(issuer)}</p>` : ''}
+    ${invoice.shopGstin ? `<p><strong>Shop GSTIN:</strong> ${escapeHtml(invoice.shopGstin)}</p>` : ''}
     <p>${date}</p>
   </header>
   <div class="details">
     <p><strong>Bill to:</strong> ${escapeHtml(invoice.customer?.name ?? 'Walk-in customer')}</p>
+    ${supplyCode && supplyName ? `<p><strong>Place of supply:</strong> ${escapeHtml(supplyName)} (${escapeHtml(supplyCode)})</p>` : ''}
   </div>
   <table>
     <thead><tr><th>Item</th><th>HSN</th><th class="numeric">Qty</th><th class="numeric">Unit price</th><th class="numeric">GST</th><th class="numeric">Amount</th></tr></thead>
@@ -67,7 +81,8 @@ export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined
     <tr><th>Subtotal</th><td class="numeric">${formatCurrency(invoice.subtotal)}</td></tr>
     ${typeof discount === 'number' && discount > 0
       ? `<tr><th>Discount</th><td class="numeric">−${formatCurrency(discount)}</td></tr>` : ''}
-    <tr><th>GST</th><td class="numeric">${formatCurrency(invoice.taxAmount)}</td></tr>
+    ${gstRows(invoice).map(([label, amount]) =>
+      `<tr><th>${label}</th><td class="numeric">${formatCurrency(amount)}</td></tr>`).join('')}
     <tr class="total"><th>Total</th><td class="numeric">${formatCurrency(invoice.total)}</td></tr>
   </table>
 </body>

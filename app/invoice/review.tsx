@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { View, Text, TextInput } from 'react-native';
+import { Modal, Pressable, ScrollView, View, Text, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
@@ -10,7 +10,8 @@ import { colors } from '@/constants/colors';
 import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { api } from '@/lib/api';
-import { useCustomers } from '@/lib/merchant-data';
+import { gstStateName, gstStates } from '@/lib/gst';
+import { useCustomers, useShopTaxProfile } from '@/lib/merchant-data';
 import { invoiceTotals } from '@/lib/money';
 
 export default function InvoiceReviewScreen() {
@@ -24,6 +25,10 @@ export default function InvoiceReviewScreen() {
   const customerName = customerId ? customer?.name ?? 'Selected customer' : 'Walk-in customer';
   const [discountInput, setDiscountInput] = useState(discountPercent > 0 ? String(discountPercent) : '');
   const [generating, setGenerating] = useState(false);
+  const { data: shop } = useShopTaxProfile();
+  const [placeOfSupply, setPlaceOfSupply] = useState<string>();
+  const [choosingSupply, setChoosingSupply] = useState(false);
+  const supplyName = gstStateName(placeOfSupply ?? shop?.stateCode ?? '');
 
   const [error, setError] = useState<string>();
   const validDiscount = Number.isFinite(Number(discountInput)) && Number(discountInput) >= 0 && Number(discountInput) <= 100;
@@ -54,6 +59,7 @@ export default function InvoiceReviewScreen() {
                 taxRate: item.taxRate,
               }),
           discountPercent,
+          placeOfSupply,
         }),
       });
       clearCart();
@@ -88,6 +94,15 @@ export default function InvoiceReviewScreen() {
                   : customer?.phone ?? 'No phone'}
               </Text>
             </View>
+          </View>
+
+          <View className="h-px bg-border" />
+
+          <View className="gap-2">
+            <Text className="text-sm font-medium text-foreground">Place of supply</Text>
+            <Button variant="outline" onPress={() => setChoosingSupply(true)}>
+              {supplyName ?? 'Choose state (optional)'}
+            </Button>
           </View>
 
           <View className="h-px bg-border" />
@@ -154,6 +169,23 @@ export default function InvoiceReviewScreen() {
         {!validDiscount && <Text className="text-destructive text-sm">Enter a discount between 0 and 100.</Text>}
         {error && <Text className="text-destructive text-sm">{error}</Text>}
       </View>
+
+      <Modal visible={choosingSupply} onRequestClose={() => setChoosingSupply(false)}>
+        <View className="flex-1 bg-background px-4 gap-3" style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
+          <Text accessibilityRole="header" className="text-xl font-bold text-foreground">Place of supply</Text>
+          <ScrollView>
+            {[[undefined, 'Use shop state (if set)'] as const, ...gstStates].map(([code, name]) => (
+              <Pressable key={code ?? 'default'} accessibilityRole="button"
+                accessibilityState={{ selected: placeOfSupply === code }}
+                onPress={() => { setPlaceOfSupply(code); setChoosingSupply(false); }}
+                className="border-b border-border py-3">
+                <Text className="text-base text-foreground">{name}{code ? ` (${code})` : ''}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Button variant="outline" onPress={() => setChoosingSupply(false)}>Cancel</Button>
+        </View>
+      </Modal>
 
       <View
         className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 border-t border-border bg-card"

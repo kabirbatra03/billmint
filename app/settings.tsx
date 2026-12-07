@@ -5,7 +5,11 @@ import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Input } from '@/components/ui/Input';
+import { api } from '@/lib/api';
 import { signOut, useSession } from '@/lib/auth';
+import { gstinStateCode, gstStateName } from '@/lib/gst';
+import { useShopTaxProfile, type ShopTaxProfile } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
 import {
   ChevronRight,
@@ -43,6 +47,67 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
     <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mt-2 px-4">
       {children}
     </Text>
+  );
+}
+
+function ShopGstForm({ initialGstin }: { initialGstin: string }) {
+  const [gstin, setGstin] = useState(initialGstin);
+  const [savedGstin, setSavedGstin] = useState(initialGstin);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string>();
+  const normalized = gstin.trim().toUpperCase();
+  const code = gstinStateCode(normalized);
+
+  async function save() {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const { profile } = await api<{ profile: ShopTaxProfile | null }>('/api/shop-tax-profile', {
+        method: 'PUT',
+        body: JSON.stringify({ gstin: normalized }),
+      });
+      setGstin(profile?.gstin ?? '');
+      setSavedGstin(profile?.gstin ?? '');
+      setSaved(true);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not save shop GST details.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <Input label="Shop GSTIN" accessibilityLabel="Shop GSTIN" value={gstin}
+        onChangeText={(value) => { setGstin(value); setSaved(false); setError(undefined); }}
+        autoCapitalize="characters" autoCorrect={false} editable={!saving} error={error} />
+      <Text className="text-sm text-muted-foreground">
+        {code ? `Shop state: ${gstStateName(code)} (${code})`
+          : normalized ? 'Enter a valid 15-character GSTIN to set the shop state.'
+            : 'The shop state comes from the GSTIN. Leave blank if not GST registered.'}
+      </Text>
+      <Button onPress={save} loading={saving} disabled={normalized === savedGstin || Boolean(normalized && !code)}>
+        Save shop GST details
+      </Button>
+      {saved && <Text className="text-sm text-muted-foreground">Shop GST details saved.</Text>}
+    </>
+  );
+}
+
+function ShopGstSettings() {
+  const { data, error, refresh } = useShopTaxProfile();
+  return (
+    <View className="bg-card border border-border rounded-2xl p-4 gap-3">
+      {error ? (
+        <>
+          <Text className="text-sm text-destructive">{error}</Text>
+          <Button onPress={refresh}>Retry</Button>
+        </>
+      ) : data === undefined ? (
+        <Text className="text-sm text-muted-foreground">Loading shop GST details…</Text>
+      ) : <ShopGstForm key={data?.gstin ?? ''} initialGstin={data?.gstin ?? ''} />}
+    </View>
   );
 }
 
@@ -142,6 +207,9 @@ export default function SettingsScreen() {
 
       <View className="gap-4 px-4 pb-8">
         <ProfileCard />
+
+        <SectionTitle>Shop GST details</SectionTitle>
+        <ShopGstSettings />
 
         <SectionTitle>Appearance</SectionTitle>
         <View className="bg-card border border-border rounded-2xl overflow-hidden">

@@ -108,6 +108,12 @@ export const customers = sqliteTable('customers', {
     .default(sql`(unixepoch())`),
 }, (table) => [index('customers_owner_idx').on(table.ownerId)]);
 
+export const shopTaxProfiles = sqliteTable('shop_tax_profiles', {
+  ownerId: text('owner_id').primaryKey().notNull().references(() => user.id, { onDelete: 'cascade' }),
+  gstin: text('gstin').notNull(),
+  stateCode: text('state_code').notNull(),
+});
+
 export const invoices = sqliteTable('invoices', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(), // BetterAuth user id
@@ -122,6 +128,9 @@ export const invoices = sqliteTable('invoices', {
   subtotal: real('subtotal').notNull().default(0),
   taxRate: real('tax_rate').notNull().default(0),
   taxAmount: real('tax_amount').notNull().default(0),
+  shopGstin: text('shop_gstin'),
+  shopStateCode: text('shop_state_code'),
+  placeOfSupply: text('place_of_supply'),
   total: real('total').notNull().default(0),
   notes: text('notes'),
   metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>().default({}),

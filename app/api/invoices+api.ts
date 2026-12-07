@@ -1,6 +1,7 @@
 import { db } from '@/db/client';
-import { customers, invoiceItems, invoices, products, productVariants, stockTransactions } from '@/db/schema';
+import { customers, invoiceItems, invoices, products, productVariants, shopTaxProfiles, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
+import { gstStateName } from '@/lib/gst';
 import { nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const { customerId = null, items, discountPercent = 0 } = await readBody(request);
+    const { customerId = null, items, discountPercent = 0, placeOfSupply } = await readBody(request);
     if (customerId !== null && (typeof customerId !== 'string' || !customerId)) {
       return apiError('Select a valid customer or leave it blank.');
     }
@@ -43,6 +44,10 @@ export async function POST(request: Request) {
     }
     if (!isPercentage(discountPercent)) {
       return apiError('Discount percentage must be between 0 and 100.');
+    }
+    if (placeOfSupply !== undefined &&
+      (typeof placeOfSupply !== 'string' || !gstStateName(placeOfSupply))) {
+      return apiError('Select a valid place of supply.');
     }
 
     return db.transaction((tx) => {
@@ -119,6 +124,7 @@ export async function POST(request: Request) {
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
       }).from(invoices).where(eq(invoices.ownerId, user.id)).get()?.last ?? 0;
       const invoiceNumber = `INV-${String(sequence + 1).padStart(4, '0')}`;
+      const shop = tx.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
 
       tx.insert(invoices).values({
         id: invoiceId,
@@ -131,6 +137,9 @@ export async function POST(request: Request) {
         subtotal,
         taxRate,
         taxAmount,
+        shopGstin: shop?.gstin ?? null,
+        shopStateCode: shop?.stateCode ?? null,
+        placeOfSupply: placeOfSupply ?? shop?.stateCode ?? null,
         total,
         metadata: { discountPercent, discountAmount },
       }).run();
