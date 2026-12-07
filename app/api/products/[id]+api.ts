@@ -54,14 +54,17 @@ export async function PATCH(request: Request, { id }: { id: string }) {
         with: { variants: true },
       }).sync();
       if (!product) return apiError('Product not found.', 404);
-      const applied = tx.query.stockTransactions.findFirst({
+      const applied = tx.query.stockTransactions.findMany({
         where: and(eq(stockTransactions.ownerId, user.id), eq(stockTransactions.referenceId, editId)),
       }).sync();
-      if (applied) return Response.json({ product });
+      if (applied.length && (applied.length !== changes.size ||
+        applied.some((entry) => changes.get(entry.productVariantId) !== entry.quantity))) {
+        return apiError('Your earlier stock save went through. Reopen the item to change it again.', 409);
+      }
 
       const now = new Date();
       const updates = [];
-      for (const [variantId, change] of changes) {
+      for (const [variantId, change] of applied.length ? [] : changes) {
         const variant = product.variants.find((entry) => entry.id === variantId);
         if (!variant) return apiError('Product variant not found.', 404);
         const metadata = variant.metadata ?? {};
