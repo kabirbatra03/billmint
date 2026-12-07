@@ -146,3 +146,7 @@ export function rejectBill(data: BillingData, id: string, message: string): Bill
       ? { ...item, invoice: { ...item.invoice, pendingSyncError: message } } : item),
   };
 }
+
+export function reconcileStock(data: BillingData, products: CatalogProduct[], confirmedInvoices: InvoiceData[]): BillingData {
+  return { ...confirmedInvoices.reduce(acknowledgeBill, data), products };
+}

@@ -2,7 +2,7 @@ import { db } from '@/db/client';
 import { customers, invoiceItems, invoices, products, productVariants, shopTaxProfiles, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { gstinStateCode, gstStateName } from '@/lib/gst';
-import { nanoid } from '@/lib/nanoid';
+import { isLocalInvoiceId, nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     if (user instanceof Response) return user;
 
     const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply, shopGstin, shopStateCode } = await readBody(request);
-    if (clientId !== undefined && (typeof clientId !== 'string' || !/^local-[0-9a-z]{24}$/.test(clientId))) {
+    if (clientId !== undefined && !isLocalInvoiceId(clientId)) {
       return apiError('Invalid local invoice identifier.');
     }
     const issueDate = typeof savedAt === 'string' ? new Date(savedAt) : null;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acknowledgeBill, availableProducts, checkoutForSync, emptyBillingData, enqueueBill, makePendingBill, rejectBill } from './offline-billing-model';
+import { acknowledgeBill, availableProducts, checkoutForSync, emptyBillingData, enqueueBill, makePendingBill, reconcileStock, rejectBill } from './offline-billing-model';
 
 const catalog = [{
   id: 'product', name: 'Cotton Tote', sku: 'TOTE', description: null, metadata: {},
@@ -61,4 +61,19 @@ test('uploads the saved GST registration and place of supply, including explicit
   assert.equal(unregistered.shopGstin, null);
   assert.equal(unregistered.shopStateCode, null);
   assert.equal(unregistered.placeOfSupply, null);
+});
+
+test('catalog refresh overlays only pending bills not already applied to the server stock', () => {
+  const saved = enqueueBill(enqueueBill({ ...emptyBillingData, products: catalog }, first), second);
+  const serverProducts = [
+    { ...catalog[0], variants: [{ ...catalog[0].variants[0], metadata: { stockQty: 3 } }] },
+    { ...catalog[0], id: 'new', variants: [] },
+  ];
+  const confirmed = { ...first.invoice, pendingSync: false, invoiceNumber: 'INV-0001' };
+  const refreshed = reconcileStock(saved, serverProducts, [confirmed]);
+  assert.deepEqual(refreshed.pending, [second]);
+  assert.deepEqual(refreshed.receipts, [confirmed]);
+  assert.equal(availableProducts(refreshed)?.[0].variants[0].metadata?.stockQty, 1);
+  assert.equal(availableProducts(refreshed)?.[1].id, 'new');
+  assert.equal(acknowledgeBill(refreshed, confirmed), refreshed);
 });

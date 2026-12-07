@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { readBillingValue, subscribeBillingStorage, withBillingLock, writeBillingValue } from '@/lib/billing-storage';
-import { acknowledgeBill, checkoutForSync, emptyBillingData, enqueueBill, rejectBill, type BillingData, type PendingBill } from '@/lib/offline-billing-model';
-import type { InvoiceData, ShopTaxProfile } from '@/lib/merchant-data';
+import { acknowledgeBill, checkoutForSync, emptyBillingData, enqueueBill, reconcileStock, rejectBill, type BillingData, type PendingBill } from '@/lib/offline-billing-model';
+import type { CatalogProduct, InvoiceData, ShopTaxProfile } from '@/lib/merchant-data';
 
 type Snapshot = {
   data: BillingData;
@@ -145,14 +145,22 @@ export function refreshBillingResource(owner: string, resource: Resource) {
   const key = `${owner}:${resource}`;
   const existing = fetches.get(key);
   if (existing) return existing;
-  const stockVersion = snapshot(owner).data.stockVersion;
-  if (resource === 'products' && snapshot(owner).data.pending.length) return Promise.resolve();
-
   const task = (async () => {
     try {
-      const payload = await billingApi<Pick<BillingData, Resource>>(owner, resources[resource]);
-      await updateBilling(owner, (data) => resource === 'products' &&
-        (data.stockVersion !== stockVersion || data.pending.length) ? data : { ...data, [resource]: payload[resource] });
+      if (resource === 'products') {
+        const { stockVersion, pending } = readData(owner);
+        const pendingIds = pending.map(({ invoice }) => invoice.id);
+        const stock = pendingIds.length
+          ? await billingApi<{ products: CatalogProduct[]; confirmedInvoices: InvoiceData[] }>(owner, '/api/products/stock-snapshot', {
+              method: 'POST', body: JSON.stringify({ pendingIds }),
+            })
+          : { ...await billingApi<{ products: CatalogProduct[] }>(owner, resources.products), confirmedInvoices: [] };
+        await updateBilling(owner, (data) => data.stockVersion === stockVersion
+          ? reconcileStock(data, stock.products, stock.confirmedInvoices) : data);
+      } else {
+        const payload = await billingApi<Pick<BillingData, Resource>>(owner, resources[resource]);
+        await updateBilling(owner, (data) => ({ ...data, [resource]: payload[resource] }));
+      }
       const current = snapshot(owner);
       publish(owner, { ...current, unreachable: current.data.pending.length ? current.unreachable : false,
         errors: { ...current.errors, [resource]: undefined } });
