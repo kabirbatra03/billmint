@@ -1,14 +1,14 @@
 import { db } from '@/db/client';
 import { customers, invoiceItems, invoices, products, productVariants, shopTaxProfiles, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
-import { gstStateName } from '@/lib/gst';
-import { nanoid } from '@/lib/nanoid';
+import { gstinStateCode, gstStateName } from '@/lib/gst';
+import { isLocalInvoiceId, nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
 type CheckoutItem = { quantity: number } & (
-  | { productId: string; productVariantId: string }
+  | { productId: string; productVariantId: string; unitPrice?: number; taxRate?: number }
   | { productId?: never; productVariantId?: never; description: string; unitPrice: number; taxRate?: number }
 );
 
@@ -35,7 +35,15 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const { customerId = null, items, discountPercent = 0, placeOfSupply } = await readBody(request);
+    const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply, shopGstin, shopStateCode } = await readBody(request);
+    if (clientId !== undefined && !isLocalInvoiceId(clientId)) {
+      return apiError('Invalid local invoice identifier.');
+    }
+    const issueDate = typeof savedAt === 'string' ? new Date(savedAt) : null;
+    if (clientId && (!issueDate || !Number.isFinite(issueDate.getTime()) ||
+      issueDate.getTime() <= 0 || issueDate.getTime() > Date.now() + 24 * 60 * 60 * 1000)) {
+      return apiError('Check the device date before syncing this invoice.');
+    }
     if (customerId !== null && (typeof customerId !== 'string' || !customerId)) {
       return apiError('Select a valid customer or leave it blank.');
     }
@@ -45,19 +53,38 @@ export async function POST(request: Request) {
     if (!isPercentage(discountPercent)) {
       return apiError('Discount percentage must be between 0 and 100.');
     }
-    if (placeOfSupply !== undefined &&
+    let savedShop: { gstin: string | null; stateCode: string | null } | undefined;
+    if (clientId && (shopGstin !== undefined || shopStateCode !== undefined)) {
+      if (shopGstin === null && shopStateCode === null) {
+        savedShop = { gstin: null, stateCode: null };
+      } else if (typeof shopGstin === 'string' && typeof shopStateCode === 'string' &&
+        gstinStateCode(shopGstin) === shopStateCode) {
+        savedShop = { gstin: shopGstin, stateCode: shopStateCode };
+      } else {
+        return apiError('Invalid saved shop GST details.');
+      }
+    }
+    if (placeOfSupply !== undefined && !(savedShop && placeOfSupply === null) &&
       (typeof placeOfSupply !== 'string' || !gstStateName(placeOfSupply))) {
       return apiError('Select a valid place of supply.');
     }
 
     return db.transaction((tx) => {
+      const invoiceId = clientId ?? nanoid();
+      const ownedInvoice = () => tx.query.invoices.findFirst({
+        where: and(eq(invoices.id, invoiceId), eq(invoices.ownerId, user.id)),
+        with: { customer: true, items: true },
+      }).sync();
+      if (clientId) {
+        const existing = ownedInvoice();
+        if (existing) return Response.json({ id: existing.id, invoiceNumber: existing.invoiceNumber, invoice: existing });
+      }
       if (customerId !== null && !tx.query.customers.findFirst({
         where: and(eq(customers.id, customerId), eq(customers.ownerId, user.id)),
       }).sync()) {
         return apiError('Customer not found.', 404);
       }
 
-      const invoiceId = nanoid();
       const now = new Date();
       const changes = new Map<string, {
         metadata: Record<string, unknown>;
@@ -101,6 +128,10 @@ export async function POST(request: Request) {
         }
         changes.set(row.variant.id, change);
 
+        if (clientId && (!isNonNegativeNumber(item.unitPrice) || !isPercentage(item.taxRate))) {
+          return apiError('Invalid saved price or tax rate.');
+        }
+        const unitPrice = clientId ? item.unitPrice! : row.variant.price;
         lineItems.push({
           id: nanoid(),
           invoiceId,
@@ -108,9 +139,9 @@ export async function POST(request: Request) {
           productVariantId: row.variant.id,
           description: row.product.name,
           quantity: item.quantity,
-          unitPrice: row.variant.price,
-          total: roundMoney(row.variant.price * item.quantity),
-          taxRate: productGstRate(row.product.metadata?.gstRate),
+          unitPrice,
+          total: roundMoney(unitPrice * item.quantity),
+          taxRate: clientId ? item.taxRate! : productGstRate(row.product.metadata?.gstRate),
           metadata: { size: metadata.size ?? row.variant.name, hsn: row.product.metadata?.hsn },
         });
       }
@@ -124,7 +155,9 @@ export async function POST(request: Request) {
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
       }).from(invoices).where(eq(invoices.ownerId, user.id)).get()?.last ?? 0;
       const invoiceNumber = `INV-${String(sequence + 1).padStart(4, '0')}`;
-      const shop = tx.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
+      const shop = savedShop ?? tx.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
+      const supply = typeof placeOfSupply === 'string' ? placeOfSupply
+        : savedShop && placeOfSupply === null ? null : shop?.stateCode ?? null;
 
       tx.insert(invoices).values({
         id: invoiceId,
@@ -132,14 +165,14 @@ export async function POST(request: Request) {
         customerId,
         invoiceNumber,
         status: 'unsent',
-        issueDate: now,
-        dueDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+        issueDate: clientId ? issueDate! : now,
+        dueDate: new Date((clientId ? issueDate! : now).getTime() + 7 * 24 * 60 * 60 * 1000),
         subtotal,
         taxRate,
         taxAmount,
         shopGstin: shop?.gstin ?? null,
         shopStateCode: shop?.stateCode ?? null,
-        placeOfSupply: placeOfSupply ?? shop?.stateCode ?? null,
+        placeOfSupply: supply,
         total,
         metadata: { discountPercent, discountAmount },
       }).run();
@@ -161,7 +194,7 @@ export async function POST(request: Request) {
         }).run();
       }
 
-      return Response.json({ id: invoiceId, invoiceNumber }, { status: 201 });
+      return Response.json({ id: invoiceId, invoiceNumber, ...(clientId && { invoice: ownedInvoice() }) }, { status: 201 });
     }, { behavior: 'immediate' });
   } catch (error) {
     return serverError(error);

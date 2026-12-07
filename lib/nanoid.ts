@@ -6,3 +6,7 @@ export function nanoid(size = 16) {
   }
   return id;
 }
+
+export function isLocalInvoiceId(value: unknown): value is string {
+  return typeof value === 'string' && /^local-[0-9a-z]{24}$/.test(value);
+}

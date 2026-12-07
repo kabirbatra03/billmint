@@ -2,6 +2,7 @@ import { View, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { OfflineBillingBanner } from '@/components/OfflineBillingBanner';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -24,11 +25,11 @@ export function ScreenWrapper({
   const Wrapper = scroll ? ScrollView : View;
 
   return (
-    <View className={cn('flex-1 bg-background font-sans', className)}>
+    <View className={cn('flex-1 bg-background font-sans', className)} style={{ paddingTop: insets.top }}>
+      <OfflineBillingBanner />
       <Wrapper
         className="flex-1"
         contentContainerClassName={cn('pb-6', contentClassName)}
-        style={{ paddingTop: insets.top }}
         showsVerticalScrollIndicator={false}
       >
         {children}

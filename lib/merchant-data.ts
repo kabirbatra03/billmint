@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { api } from '@/lib/api';
-import { useSession } from '@/lib/auth';
+import { useBillingSession } from '@/lib/billing-session';
+import { refreshBillingResource, useBillingSnapshot } from '@/lib/offline-billing';
+import { availableProducts, type BillingData } from '@/lib/offline-billing-model';
 import type { SalesPeriod, SalesReport } from '@/lib/sales-reports';
 import type { Customer, Invoice, InvoiceItem, Product, ProductVariant } from '@/db/schema';
 
@@ -13,23 +15,27 @@ export type ShopTaxProfile = { gstin: string; stateCode: string };
 export type InvoiceData = Pick<Invoice, 'id' | 'invoiceNumber' | 'status' | 'subtotal' | 'taxAmount' | 'total' | 'metadata' |
   'shopGstin' | 'shopStateCode' | 'placeOfSupply'> & {
   issueDate: string;
+  pendingSync?: boolean;
+  pendingSyncError?: string;
   customer: CustomerData | null;
   items: Pick<InvoiceItem, 'id' | 'description' | 'quantity' | 'unitPrice' | 'total' | 'metadata'>[];
 };
 
 type Result<T> = { key: string; data?: T; error?: string };
 
-function useResource<T>(path: `/api/${string}` | null, field: string) {
-  const { data: session } = useSession();
-  const key = session && path ? `${session.user.id}:${session.session.id}:${path}` : null;
+function useResource<T>(path: `/api/${string}` | null, field: string, syncedId?: string) {
+  const { owner, online } = useBillingSession();
+  const key = owner && path ? `${owner}:${path}` : null;
   const [result, setResult] = useState<Result<T>>();
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useFocusEffect(useCallback(() => {
-    if (!key || !path) return;
+    if (!key || !path || !online || !owner) return;
     const controller = new AbortController();
-    api<Record<string, T>>(path, { signal: controller.signal }).then(
+    api<Record<string, T>>(path, {
+      signal: controller.signal, headers: { 'X-BillMint-Owner': owner },
+    }).then(
       (payload) => {
         if (!controller.signal.aborted) setResult({ key, data: payload[field] });
       },
@@ -38,24 +44,66 @@ function useResource<T>(path: `/api/${string}` | null, field: string) {
       },
     );
     return () => controller.abort();
-  }, [key, path, field, revision]));
+  }, [key, path, field, revision, owner, online, syncedId]));
 
   const current = result?.key === key ? result : undefined;
   return {
     data: current?.data,
     error: current?.error,
-    loading: Boolean(key && !current),
+    loading: Boolean(key && !current && online),
     refresh,
   };
 }
 
-export const useProducts = () => useResource<CatalogProduct[]>('/api/products', 'products');
-export const useCustomers = () => useResource<CustomerData[]>('/api/customers', 'customers');
-export const useShopTaxProfile = () => useResource<ShopTaxProfile | null>('/api/shop-tax-profile', 'profile');
-export const useInvoices = () => useResource<InvoiceData[]>('/api/invoices', 'invoices');
+function useCachedResource<K extends 'products' | 'customers' | 'profile'>(resource: K) {
+  const { owner, online } = useBillingSession();
+  const { data, errors, unreachable, storageError } = useBillingSnapshot(owner);
+  const refresh = useCallback(() => {
+    if (owner && online) void refreshBillingResource(owner, resource);
+  }, [owner, online, resource]);
+  useFocusEffect(refresh);
+  const error = errors?.[resource] ?? storageError ?? (!online || unreachable ? 'No saved copy yet. Reconnect to load shop data.' : undefined);
+  return {
+    data: useMemo(() => resource === 'products' ? availableProducts(data) as BillingData[K] : data[resource], [data, resource]),
+    error: data[resource] === undefined ? error : undefined,
+    loading: Boolean(owner && data[resource] === undefined && !error),
+    refresh,
+  };
+}
+
+export const useProducts = () => useCachedResource('products');
+export const useCustomers = () => useCachedResource('customers');
+export const useShopTaxProfile = () => useCachedResource('profile');
+
+export function useInvoices() {
+  const { owner } = useBillingSession();
+  const { data } = useBillingSnapshot(owner);
+  const remote = useResource<InvoiceData[]>('/api/invoices', 'invoices', data.receipts[0]?.id);
+  const invoices = useMemo(() => {
+    const local = [...data.receipts, ...data.pending.map((bill) => bill.invoice)];
+    if (!local.length) return remote.data;
+    const merged = new Map(local.map((bill) => [bill.id, bill]));
+    for (const invoice of remote.data ?? []) {
+      if (!merged.get(invoice.id)?.pendingSync) merged.set(invoice.id, invoice);
+    }
+    return [...merged.values()].sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.invoiceNumber.localeCompare(a.invoiceNumber));
+  }, [data, remote.data]);
+  return { ...remote, data: invoices, error: invoices ? undefined : remote.error };
+}
+
 export const useSalesReport = (period: SalesPeriod, date: string) =>
   useResource<SalesReport>(`/api/reports/sales?period=${period}&date=${encodeURIComponent(date)}`, 'report');
-export const useProduct = (id?: string) =>
-  useResource<CatalogProduct>(id ? `/api/products/${encodeURIComponent(id)}` : null, 'product');
-export const useInvoice = (id?: string) =>
-  useResource<InvoiceData>(id ? `/api/invoices/${encodeURIComponent(id)}` : null, 'invoice');
+
+export function useProduct(id?: string) {
+  const catalog = useProducts();
+  return { ...catalog, data: catalog.data?.find((product) => product.id === id) };
+}
+
+export function useInvoice(id?: string) {
+  const { owner } = useBillingSession();
+  const { data } = useBillingSnapshot(owner);
+  const pending = data.pending.find((bill) => bill.invoice.id === id)?.invoice;
+  const receipt = data.receipts.find((bill) => bill.id === id);
+  const remote = useResource<InvoiceData>(id && !pending ? `/api/invoices/${encodeURIComponent(id)}` : null, 'invoice');
+  return { ...remote, data: pending ?? remote.data ?? receipt };
+}
