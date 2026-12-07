@@ -212,6 +212,15 @@ export default function StockScreen() {
                         <Text className="text-sm font-semibold text-success">+{margin}%</Text>
                       </View>
                     </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${product.name}`}
+                      onPress={() => router.push({ pathname: '/inventory/edit', params: { id: product.id } } as any)}
+                      hitSlop={8}
+                      className="px-4 py-2 rounded-full bg-primary-light active:opacity-80"
+                    >
+                      <Text className="text-sm font-semibold text-primary">Edit stock</Text>
+                    </Pressable>
                   </View>
 
                   {product.lowStock && (
