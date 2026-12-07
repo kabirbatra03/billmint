@@ -1,6 +1,12 @@
 import { Platform } from 'react-native';
 import { authClient, nativeApiOrigin } from '@/lib/auth';
 
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
+
 export async function api<T>(path: `/api/${string}`, options: RequestInit = {}): Promise<T> {
   const web = Platform.OS === 'web';
   const headers = new Headers(options.headers);
@@ -16,7 +22,7 @@ export async function api<T>(path: `/api/${string}`, options: RequestInit = {}):
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `Request failed (${response.status}).`);
+    throw new ApiError(typeof payload?.error === 'string' ? payload.error : `Request failed (${response.status}).`, response.status);
   }
   if (payload === null) throw new Error('The server returned an invalid response.');
   return payload as T;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { Switch } from 'react-native';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
@@ -8,8 +8,10 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { api } from '@/lib/api';
 import { signOut, useSession } from '@/lib/auth';
+import { useBillingSession } from '@/lib/billing-session';
 import { gstinStateCode, gstStateName } from '@/lib/gst';
 import { useShopTaxProfile, type ShopTaxProfile } from '@/lib/merchant-data';
+import { allowBillingSignOut, saveCachedShopTaxProfile } from '@/lib/offline-billing';
 import { useCartStore } from '@/store/cartStore';
 import {
   ChevronRight,
@@ -51,6 +53,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 function ShopGstForm({ initialGstin }: { initialGstin: string }) {
+  const { owner } = useBillingSession();
   const [gstin, setGstin] = useState(initialGstin);
   const [savedGstin, setSavedGstin] = useState(initialGstin);
   const [saving, setSaving] = useState(false);
@@ -59,6 +62,11 @@ function ShopGstForm({ initialGstin }: { initialGstin: string }) {
   const normalized = gstin.trim().toUpperCase();
   const code = gstinStateCode(normalized);
 
+  useEffect(() => {
+    setGstin(initialGstin);
+    setSavedGstin(initialGstin);
+  }, [initialGstin]);
+
   async function save() {
     setSaving(true);
     setError(undefined);
@@ -66,7 +74,9 @@ function ShopGstForm({ initialGstin }: { initialGstin: string }) {
       const { profile } = await api<{ profile: ShopTaxProfile | null }>('/api/shop-tax-profile', {
         method: 'PUT',
         body: JSON.stringify({ gstin: normalized }),
+        headers: { 'X-BillMint-Owner': owner ?? '' },
       });
+      if (owner) await saveCachedShopTaxProfile(owner, profile);
       setGstin(profile?.gstin ?? '');
       setSavedGstin(profile?.gstin ?? '');
       setSaved(true);
@@ -106,7 +116,7 @@ function ShopGstSettings() {
         </>
       ) : data === undefined ? (
         <Text className="text-sm text-muted-foreground">Loading shop GST details…</Text>
-      ) : <ShopGstForm key={data?.gstin ?? ''} initialGstin={data?.gstin ?? ''} />}
+      ) : <ShopGstForm initialGstin={data?.gstin ?? ''} />}
     </View>
   );
 }
@@ -181,6 +191,7 @@ function ToggleRow({
 }
 
 export default function SettingsScreen() {
+  const { owner } = useBillingSession();
   const [lowStock, setLowStock] = useState(true);
   const [invoicePaid, setInvoicePaid] = useState(true);
   const [dailySummary, setDailySummary] = useState(false);
@@ -188,11 +199,14 @@ export default function SettingsScreen() {
   const [signOutError, setSignOutError] = useState<string>();
 
   const handleSignOut = async () => {
+    if (!owner) return;
     setSigningOut(true);
     setSignOutError(undefined);
     try {
-      const result = await signOut();
-      if (result.error) throw new Error(result.error.message ?? 'Could not sign out.');
+      await allowBillingSignOut(owner, async () => {
+        const result = await signOut();
+        if (result.error) throw new Error(result.error.message ?? 'Could not sign out.');
+      });
       useCartStore.getState().clearCart();
     } catch (error) {
       setSignOutError(error instanceof Error ? error.message : 'Could not sign out.');

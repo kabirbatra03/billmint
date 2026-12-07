@@ -125,7 +125,7 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
   }
 
   return (
-    <View className="flex-1 bg-[#0f172a]" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-[#0f172a]">
       <View className="flex-row items-center justify-between px-4 py-3">
         <Pressable accessibilityRole="button" accessibilityLabel="Close scanner" onPress={onClose} className="w-10 h-10 rounded-full bg-black/40 items-center justify-center">
           <Close size={20} color="#fff" />

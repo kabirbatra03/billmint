@@ -6,10 +6,21 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from '@/constants/colors';
 import { Close, Camera, Barcode } from '@/components/ui/icons';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
+import { OfflineBillingBanner } from '@/components/OfflineBillingBanner';
 
 type ScanMode = 'photo' | 'barcode';
 
 export default function ScanScreen() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="flex-1 bg-[#0f172a]" style={{ paddingTop: insets.top }}>
+      <OfflineBillingBanner />
+      <ScanContent />
+    </View>
+  );
+}
+
+function ScanContent() {
   const router = useRouter();
   const navigation = useNavigation();
   const { mode: scanMode } = useLocalSearchParams<{ mode?: string }>();
@@ -64,7 +75,7 @@ export default function ScanScreen() {
       {/* Top controls */}
       <View
         className="absolute top-0 left-0 right-0 px-4 pt-4 pb-6 flex-row items-center justify-between"
-        style={{ paddingTop: insets.top + 12 }}
+        style={{ paddingTop: 12 }}
       >
         <Pressable
           onPress={handleClose}
@@ -83,7 +94,7 @@ export default function ScanScreen() {
       {/* Mode toggle */}
       <View
         className="absolute left-0 right-0 items-center"
-        style={{ top: insets.top + 68 }}
+        style={{ top: 68 }}
       >
         <View className="flex-row rounded-full bg-white p-1">
           <View className="flex-row items-center px-5 py-2 rounded-full gap-2 bg-foreground">

@@ -37,7 +37,9 @@ export default function InvoicesScreen() {
               </View>
               <View className="items-end gap-1">
                 <Text className="font-bold text-foreground">{formatCurrency(invoice.total)}</Text>
-                <InvoiceStatusBadge status={invoice.status} />
+                {invoice.pendingSync
+                  ? <Text className="text-amber-900">Not synced</Text>
+                  : <InvoiceStatusBadge status={invoice.status} />}
               </View>
             </Card>
           </Pressable>

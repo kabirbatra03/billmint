@@ -34,7 +34,8 @@
           "cameraPermission": "BillMint uses the camera to scan product barcodes.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true

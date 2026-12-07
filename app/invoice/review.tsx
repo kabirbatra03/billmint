@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Modal, Pressable, ScrollView, View, Text, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,15 +9,19 @@ import { Card } from '@/components/ui/Card';
 import { colors } from '@/constants/colors';
 import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
-import { api } from '@/lib/api';
+import { useBillingSession } from '@/lib/billing-session';
 import { gstStateName, gstStates } from '@/lib/gst';
 import { useCustomers, useShopTaxProfile } from '@/lib/merchant-data';
 import { invoiceTotals } from '@/lib/money';
+import { nanoid } from '@/lib/nanoid';
+import { saveLocalBill } from '@/lib/offline-billing';
+import { makePendingBill } from '@/lib/offline-billing-model';
 
 export default function InvoiceReviewScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { items, customerId, discountPercent, setDiscount, clearCart } = useCartStore();
+  const { owner } = useBillingSession();
   const { subtotal, taxAmount, total } = invoiceTotals(items, discountPercent);
 
   const { data: customers, loading: loadingCustomers, error: customerError } = useCustomers();
@@ -25,6 +29,7 @@ export default function InvoiceReviewScreen() {
   const customerName = customerId ? customer?.name ?? 'Selected customer' : 'Walk-in customer';
   const [discountInput, setDiscountInput] = useState(discountPercent > 0 ? String(discountPercent) : '');
   const [generating, setGenerating] = useState(false);
+  const saving = useRef(false);
   const { data: shop } = useShopTaxProfile();
   const [placeOfSupply, setPlaceOfSupply] = useState<string>();
   const [choosingSupply, setChoosingSupply] = useState(false);
@@ -42,31 +47,20 @@ export default function InvoiceReviewScreen() {
   }
 
   async function handleGenerate() {
-    if (generating || !items.length || !validDiscount || (customerId && !customer)) return;
+    if (saving.current || !owner || !items.length || !validDiscount || (customerId && !customer)) return;
+    saving.current = true;
     setGenerating(true);
     setError(undefined);
     try {
-      const { id } = await api<{ id: string; invoiceNumber: string }>('/api/invoices', {
-        method: 'POST',
-        body: JSON.stringify({
-          customerId,
-          items: items.map((item) => item.productId !== undefined
-            ? { productId: item.productId, productVariantId: item.productVariantId, quantity: item.quantity }
-            : {
-                description: item.description ? `${item.name} — ${item.description}` : item.name,
-                unitPrice: item.unitPrice,
-                quantity: item.quantity,
-                taxRate: item.taxRate,
-              }),
-          discountPercent,
-          placeOfSupply,
-        }),
-      });
+      const id = `local-${nanoid(24)}`;
+      const bill = makePendingBill(id, new Date().toISOString(), items, customer ?? null, discountPercent, placeOfSupply, shop);
+      await saveLocalBill(owner, bill);
       clearCart();
       router.replace({ pathname: '/invoice/success', params: { id } });
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not save invoice.');
     } finally {
+      saving.current = false;
       setGenerating(false);
     }
   }

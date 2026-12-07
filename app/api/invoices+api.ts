@@ -8,7 +8,7 @@ import { requireUser } from '@/lib/session-server';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
 type CheckoutItem = { quantity: number } & (
-  | { productId: string; productVariantId: string }
+  | { productId: string; productVariantId: string; unitPrice?: number; taxRate?: number }
   | { productId?: never; productVariantId?: never; description: string; unitPrice: number; taxRate?: number }
 );
 
@@ -35,7 +35,15 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const { customerId = null, items, discountPercent = 0, placeOfSupply } = await readBody(request);
+    const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply } = await readBody(request);
+    if (clientId !== undefined && (typeof clientId !== 'string' || !/^local-[0-9a-z]{24}$/.test(clientId))) {
+      return apiError('Invalid local invoice identifier.');
+    }
+    const issueDate = typeof savedAt === 'string' ? new Date(savedAt) : null;
+    if (clientId && (!issueDate || !Number.isFinite(issueDate.getTime()) ||
+      issueDate.getTime() <= 0 || issueDate.getTime() > Date.now() + 24 * 60 * 60 * 1000)) {
+      return apiError('Check the device date before syncing this invoice.');
+    }
     if (customerId !== null && (typeof customerId !== 'string' || !customerId)) {
       return apiError('Select a valid customer or leave it blank.');
     }
@@ -51,13 +59,21 @@ export async function POST(request: Request) {
     }
 
     return db.transaction((tx) => {
+      const invoiceId = clientId ?? nanoid();
+      const ownedInvoice = () => tx.query.invoices.findFirst({
+        where: and(eq(invoices.id, invoiceId), eq(invoices.ownerId, user.id)),
+        with: { customer: true, items: true },
+      }).sync();
+      if (clientId) {
+        const existing = ownedInvoice();
+        if (existing) return Response.json({ id: existing.id, invoiceNumber: existing.invoiceNumber, invoice: existing });
+      }
       if (customerId !== null && !tx.query.customers.findFirst({
         where: and(eq(customers.id, customerId), eq(customers.ownerId, user.id)),
       }).sync()) {
         return apiError('Customer not found.', 404);
       }
 
-      const invoiceId = nanoid();
       const now = new Date();
       const changes = new Map<string, {
         metadata: Record<string, unknown>;
@@ -101,6 +117,10 @@ export async function POST(request: Request) {
         }
         changes.set(row.variant.id, change);
 
+        if (clientId && (!isNonNegativeNumber(item.unitPrice) || !isPercentage(item.taxRate))) {
+          return apiError('Invalid saved price or tax rate.');
+        }
+        const unitPrice = clientId ? item.unitPrice! : row.variant.price;
         lineItems.push({
           id: nanoid(),
           invoiceId,
@@ -108,9 +128,9 @@ export async function POST(request: Request) {
           productVariantId: row.variant.id,
           description: row.product.name,
           quantity: item.quantity,
-          unitPrice: row.variant.price,
-          total: roundMoney(row.variant.price * item.quantity),
-          taxRate: productGstRate(row.product.metadata?.gstRate),
+          unitPrice,
+          total: roundMoney(unitPrice * item.quantity),
+          taxRate: clientId ? item.taxRate! : productGstRate(row.product.metadata?.gstRate),
           metadata: { size: metadata.size ?? row.variant.name, hsn: row.product.metadata?.hsn },
         });
       }
@@ -132,8 +152,8 @@ export async function POST(request: Request) {
         customerId,
         invoiceNumber,
         status: 'unsent',
-        issueDate: now,
-        dueDate: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+        issueDate: clientId ? issueDate! : now,
+        dueDate: new Date((clientId ? issueDate! : now).getTime() + 7 * 24 * 60 * 60 * 1000),
         subtotal,
         taxRate,
         taxAmount,
@@ -161,7 +181,7 @@ export async function POST(request: Request) {
         }).run();
       }
 
-      return Response.json({ id: invoiceId, invoiceNumber }, { status: 201 });
+      return Response.json({ id: invoiceId, invoiceNumber, ...(clientId && { invoice: ownedInvoice() }) }, { status: 201 });
     }, { behavior: 'immediate' });
   } catch (error) {
     return serverError(error);
