@@ -81,6 +81,18 @@ export default function InvoiceSuccessScreen() {
                 <Text className="text-foreground font-bold">Total</Text>
                 <Text className="text-primary text-xl font-bold">{formatCurrency(invoice.total)}</Text>
               </View>
+              {Boolean(invoice.balanceDue) && (
+                <>
+                  <View className="flex-row justify-between">
+                    <Text className="text-muted-foreground">Paid</Text>
+                    <Text className="text-foreground">{formatCurrency(invoice.paidAmount ?? 0)}</Text>
+                  </View>
+                  <View className="flex-row justify-between">
+                    <Text className="font-semibold text-foreground">Udhaar balance due</Text>
+                    <Text className="font-semibold text-primary">{formatCurrency(invoice.balanceDue ?? 0)}</Text>
+                  </View>
+                </>
+              )}
             </Card>
             {!invoice.pendingSync && <InvoiceShare key={invoice.id} invoice={invoice} onSent={refresh} />}
           </>

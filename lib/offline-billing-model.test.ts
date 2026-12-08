@@ -17,6 +17,21 @@ const date = '2024-01-01T10:00:00.000Z';
 const first = makePendingBill('local-first', date, [line], null, 10, undefined, undefined);
 const second = makePendingBill('local-second', date, [line], null, 0, undefined, undefined);
 
+test('udhaar and partial payments survive the offline queue without changing legacy checkout defaults', () => {
+  const customer = { id: 'customer', name: 'Anita', phone: null };
+  for (const amount of [0, 50.25]) {
+    const bill = makePendingBill('local-payment', date, [line], customer, 10, undefined, undefined, amount);
+    const restored: typeof bill = JSON.parse(JSON.stringify(bill));
+    assert.equal(restored.invoice.paidAmount, amount);
+    assert.equal(restored.invoice.balanceDue, 189 - amount);
+    assert.equal(checkoutForSync(restored).paidAmount, amount);
+  }
+  assert.equal(first.invoice.balanceDue, 0);
+  assert.equal(first.invoice.paidAmount, 189);
+  assert.equal(checkoutForSync(first).paidAmount, undefined);
+  assert.throws(() => makePendingBill('local-credit', date, [line], null, 0, undefined, undefined, 0), /Choose a customer/);
+});
+
 test('a saved bill keeps its temporary number, amounts and stock reservation after serialization', () => {
   const saved = enqueueBill({ ...emptyBillingData, products: catalog }, first);
   const restored = JSON.parse(JSON.stringify(saved)) as typeof saved;

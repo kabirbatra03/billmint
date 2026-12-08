@@ -6,16 +6,24 @@ import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
 import { colors } from '@/constants/colors';
 import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { useBillingSession } from '@/lib/billing-session';
 import { gstStateName, gstStates, invoiceGstRows } from '@/lib/gst';
 import { useCustomers, useShopTaxProfile } from '@/lib/merchant-data';
-import { invoiceTotals } from '@/lib/money';
+import { invoiceTotals, roundMoney } from '@/lib/money';
 import { nanoid } from '@/lib/nanoid';
 import { saveLocalBill } from '@/lib/offline-billing';
 import { makePendingBill } from '@/lib/offline-billing-model';
+import { parsePaymentAmount } from '@/lib/udhaar';
+
+const paymentOptions = [
+  ['paid', 'Paid'],
+  ['credit', 'Credit/Udhaar'],
+  ['partial', 'Partial'],
+] as const;
 
 export default function InvoiceReviewScreen() {
   const router = useRouter();
@@ -33,6 +41,8 @@ export default function InvoiceReviewScreen() {
   const { data: shop } = useShopTaxProfile();
   const [placeOfSupply, setPlaceOfSupply] = useState<string>();
   const [choosingSupply, setChoosingSupply] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<(typeof paymentOptions)[number][0]>('paid');
+  const [paymentInput, setPaymentInput] = useState('');
   const supplyCode = placeOfSupply ?? shop?.stateCode ?? null;
   const supplyName = gstStateName(supplyCode ?? '');
   const gstRows = invoiceGstRows({
@@ -44,6 +54,11 @@ export default function InvoiceReviewScreen() {
 
   const [error, setError] = useState<string>();
   const validDiscount = Number.isFinite(Number(discountInput)) && Number(discountInput) >= 0 && Number(discountInput) <= 100;
+  const paidAmount = paymentMode === 'paid' ? total : paymentMode === 'credit' ? 0 : parsePaymentAmount(paymentInput);
+  const paymentError = paymentMode !== 'paid' && !customer ? 'Go back and choose a customer for an udhaar bill.'
+    : paymentMode === 'credit' && total <= 0 ? 'The invoice total must be greater than zero for udhaar.'
+    : paymentMode === 'partial' && (paidAmount === undefined || paidAmount <= 0 || paidAmount >= total)
+      ? 'Enter a payment greater than zero and less than the invoice total.' : undefined;
 
   function handleDiscountChange(value: string) {
     setDiscountInput(value);
@@ -54,13 +69,14 @@ export default function InvoiceReviewScreen() {
   }
 
   async function handleGenerate() {
-    if (saving.current || !owner || !items.length || !validDiscount || (customerId && !customer)) return;
+    if (saving.current || !owner || !items.length || !validDiscount || paymentError || (customerId && !customer)) return;
     saving.current = true;
     setGenerating(true);
     setError(undefined);
     try {
       const id = `local-${nanoid(24)}`;
-      const bill = makePendingBill(id, new Date().toISOString(), items, customer ?? null, discountPercent, placeOfSupply, shop);
+      const bill = makePendingBill(id, new Date().toISOString(), items, customer ?? null, discountPercent,
+        placeOfSupply, shop, paymentMode === 'paid' ? undefined : paidAmount);
       await saveLocalBill(owner, bill);
       clearCart();
       router.replace({ pathname: '/invoice/success', params: { id } });
@@ -169,6 +185,28 @@ export default function InvoiceReviewScreen() {
           </View>
         </Card>
 
+        <Card className="gap-3">
+          <Text className="font-bold text-foreground">Payment</Text>
+          <View className="flex-row gap-2">
+            {paymentOptions.map(([mode, label]) => (
+              <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: paymentMode === mode }}
+                onPress={() => setPaymentMode(mode)}
+                className={`flex-1 items-center justify-center rounded-xl border px-1 py-3 ${paymentMode === mode ? 'border-primary bg-primary-light' : 'border-border'}`}>
+                <Text className="text-center text-sm font-semibold text-foreground">{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {paymentMode === 'partial' && (
+            <Input label="Amount received (₹)" accessibilityLabel="Amount received" placeholder="0.00"
+              keyboardType="decimal-pad" value={paymentInput} onChangeText={setPaymentInput} />
+          )}
+          {paymentError
+            ? <Text className="text-sm text-destructive">{paymentError}</Text>
+            : paidAmount !== undefined && paymentMode !== 'paid' && (
+              <Text className="font-semibold text-foreground">Balance due · {formatCurrency(roundMoney(total - paidAmount))}</Text>
+            )}
+        </Card>
+
         {!validDiscount && <Text className="text-destructive text-sm">Enter a discount between 0 and 100.</Text>}
         {error && <Text className="text-destructive text-sm">{error}</Text>}
       </View>
@@ -194,7 +232,7 @@ export default function InvoiceReviewScreen() {
         className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 border-t border-border bg-card"
         style={{ paddingBottom: insets.bottom + 16 }}
       >
-        <Button onPress={handleGenerate} disabled={!items.length || !validDiscount || Boolean(customerId && !customer)} loading={generating} variant="success" size="lg" className="w-full">
+        <Button onPress={handleGenerate} disabled={!items.length || !validDiscount || Boolean(paymentError || (customerId && !customer))} loading={generating} variant="success" size="lg" className="w-full">
           Save Invoice · {formatCurrency(total)}
         </Button>
       </View>

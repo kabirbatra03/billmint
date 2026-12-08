@@ -139,6 +139,8 @@ export const invoices = sqliteTable('invoices', {
   shopStateCode: text('shop_state_code'),
   placeOfSupply: text('place_of_supply'),
   total: real('total').notNull().default(0),
+  paidAmount: real('paid_amount').notNull().default(0),
+  balanceDue: real('balance_due').notNull().default(0),
   notes: text('notes'),
   metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>().default({}),
   createdAt: integer('created_at', { mode: 'timestamp' })
@@ -147,7 +149,19 @@ export const invoices = sqliteTable('invoices', {
   updatedAt: integer('updated_at', { mode: 'timestamp' })
     .notNull()
     .default(sql`(unixepoch())`),
-}, (table) => [uniqueIndex('invoices_owner_number_idx').on(table.ownerId, table.invoiceNumber)]);
+}, (table) => [
+  uniqueIndex('invoices_owner_number_idx').on(table.ownerId, table.invoiceNumber),
+  index('invoices_udhaar_idx').on(table.ownerId, table.customerId).where(sql`${table.balanceDue} > 0`),
+]);
+
+export const udhaarRepayments = sqliteTable('udhaar_repayments', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull(),
+  customerId: text('customer_id').notNull().references(() => customers.id, { onDelete: 'restrict' }),
+  amount: real('amount').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' })
+    .notNull().default(authNow),
+}, (table) => [index('udhaar_repayments_owner_customer_idx').on(table.ownerId, table.customerId)]);
 
 export const invoiceItems = sqliteTable('invoice_items', {
   id: text('id').primaryKey(),

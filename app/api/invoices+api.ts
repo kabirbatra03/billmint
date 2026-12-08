@@ -5,6 +5,7 @@ import { gstinStateCode, gstStateName } from '@/lib/gst';
 import { isLocalInvoiceId, nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
+import { checkoutPayment } from '@/lib/udhaar';
 import { and, desc, eq, sql } from 'drizzle-orm';
 
 type CheckoutItem = { quantity: number } & (
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply, shopGstin, shopStateCode } = await readBody(request);
+    const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply, shopGstin, shopStateCode, paidAmount } = await readBody(request);
     if (clientId !== undefined && !isLocalInvoiceId(clientId)) {
       return apiError('Invalid local invoice identifier.');
     }
@@ -150,6 +151,8 @@ export async function POST(request: Request) {
       if (![subtotal, taxAmount, total].every((amount) => Number.isSafeInteger(Math.round(amount * 100)))) {
         return apiError('Invoice amounts are too large.');
       }
+      const payment = checkoutPayment(total, paidAmount, customerId !== null);
+      if ('error' in payment) return apiError(payment.error);
 
       const sequence = tx.select({
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
@@ -174,6 +177,7 @@ export async function POST(request: Request) {
         shopStateCode: shop?.stateCode ?? null,
         placeOfSupply: supply,
         total,
+        ...payment,
         metadata: { discountPercent, discountAmount },
       }).run();
       tx.insert(invoiceItems).values(lineItems.map(({ taxRate, ...line }) => ({
