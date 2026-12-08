@@ -9,6 +9,8 @@ test('reminders include the customer, exact due amount and shop details in free 
   assert.match(message, /Anita & Co\..*₹1,290\.25.*Mint Shop \(GSTIN: 27AAPFU0939F1ZV\)/);
   const digits = reminderPhone(customer.phone)!;
   assert.equal(digits, '919876543210');
+  assert.equal(reminderPhone('09876543210'), '919876543210');
+  assert.equal(reminderPhone('+91 98765 43210'), '919876543210');
   assert.equal(reminderPhone('+44 7700-900123'), '447700900123');
   assert.equal(reminderPhone(''), undefined);
   assert.equal(reminderPhone('98765?body=other'), undefined);

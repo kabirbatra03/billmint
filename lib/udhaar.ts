@@ -37,7 +37,7 @@ export function reminderPhone(phone: string | null) {
   const value = (phone ?? '').trim().replace(/[\s().-]/g, '');
   const digits = value.startsWith('+') ? value.slice(1)
     : value.startsWith('00') ? value.slice(2)
-    : /^\d{10}$/.test(value) ? `91${value}` : value;
+    : /^0?\d{10}$/.test(value) ? `91${value.slice(-10)}` : value;
   return /^[1-9]\d{7,14}$/.test(digits) ? digits : undefined;
 }
 
