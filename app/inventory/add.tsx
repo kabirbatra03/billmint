@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, TextInput, ScrollView, Image, StyleSheet } from 'react-native';
+import { View, Text, Pressable, TextInput, ScrollView, Image, Keyboard, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
@@ -7,7 +7,7 @@ import { Header } from '@/components/ui/Header';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { Barcode, Camera, Send, ChevronDown, ChevronRight, Sparkles } from '@/components/ui/icons';
+import { Barcode, Camera, Send, ChevronDown, ChevronRight, Mic, Sparkles } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { categories, formatCurrency, type Category } from '@/constants/catalog';
 import { api } from '@/lib/api';
@@ -17,6 +17,7 @@ import { parseInventoryDescription, type InventoryDescription } from '@/lib/inve
 import { useProducts } from '@/lib/merchant-data';
 import { takeProductPhotoDraft } from '@/lib/product-photo-draft';
 import { photoUri, type ProductPhoto } from '@/lib/product-vision';
+import { useStockVoiceEntry } from '@/lib/use-stock-voice-entry';
 
 type TabMode = 'AI' | 'Form';
 type ProductType = 'Free Size / Single' | 'Has Sizes' | 'Has Colours' | 'Custom Variants';
@@ -34,6 +35,7 @@ const units: Unit[] = ['pcs', 'kg', 'm', 'box'];
 const gstRates: GstRate[] = ['0%', '5%', '12%', '18%', '28%'];
 
 const aiExamples = [
+  'I just purchased 10 kurtis size M L price 499.',
   'Banarasi kurtis, sizes L and XL, qty 25 each, cost ₹1200, price ₹2499.',
   'Linen shirts, sizes M: 10 and L: 20, cost Rs 950, sell at ₹1899.',
   'Restock Cotton printed kurtis, 20 pieces, cost ₹650, MRP ₹1299.',
@@ -145,6 +147,7 @@ export default function AddItemScreen() {
   // AI state
   const [aiInput, setAiInput] = useState('');
   const [parsedPreview, setParsedPreview] = useState<InventoryDescription | null>(null);
+  const [voiceTranscript, setVoiceTranscript] = useState<string>();
   const [totalToAllocate, setTotalToAllocate] = useState<number>();
 
   // Form state
@@ -203,6 +206,7 @@ export default function AddItemScreen() {
   };
 
   const updateAiInput = (description: string) => {
+    voice.cancel();
     setAiInput(description);
     setParsedPreview(null);
     setError(undefined);
@@ -214,9 +218,8 @@ export default function AddItemScreen() {
     setError(draft ? undefined : 'Enter a description with a product name.');
   };
 
-  const applyDescription = () => {
-    if (!parsedPreview) return;
-    const { name, category, sku, costPrice, sellingPrice, quantity, sizes } = parsedPreview;
+  const applyDescription = (draft: InventoryDescription, transcript?: string) => {
+    const { name, category, sku, costPrice, sellingPrice, quantity, sizes } = draft;
     setProductName(name);
     if (category) setCategory(category);
     if (sku) setSku(sku);
@@ -233,7 +236,33 @@ export default function AddItemScreen() {
       setOpeningStock(String(quantity));
     }
     setTotalToAllocate(sizes.some(({ quantity }) => quantity === undefined) ? quantity : undefined);
+    setVoiceTranscript(transcript);
     setMode('Form');
+  };
+
+  const voice = useStockVoiceEntry((transcript) => {
+    setAiInput(transcript);
+    const draft = parseInventoryDescription(transcript);
+    setParsedPreview(draft);
+    setError(draft ? undefined : 'Edit the transcript to include a product name.');
+    if (draft) applyDescription(draft, transcript);
+  });
+  const voiceBusy = voice.state === 'starting' || voice.state === 'finishing';
+  const voiceActive = voice.state !== 'idle';
+  const voiceLabel = {
+    idle: 'Speak to add stock',
+    starting: 'Starting microphone…',
+    listening: 'Listening… Tap to finish',
+    finishing: 'Finishing…',
+  }[voice.state];
+
+  const handleVoicePress = () => {
+    if (!voiceActive) {
+      Keyboard.dismiss();
+      setMode('AI');
+      setError(undefined);
+    }
+    void voice.toggle();
   };
 
   const handleSave = async () => {
@@ -287,10 +316,24 @@ export default function AddItemScreen() {
 
       <View className="flex-1">
         <ScrollView className="flex-1" contentContainerClassName="p-4 pb-28 gap-5">
-          <Toggle options={['AI', 'Form']} value={mode} onChange={setMode} />
+          <Toggle options={['AI', 'Form']} value={mode} onChange={(next: TabMode) => {
+            if (next !== mode) voice.cancel();
+            setMode(next);
+          }} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: voiceBusy, busy: voiceActive }}
+            onPress={handleVoicePress}
+            disabled={voiceBusy}
+            className="flex-row items-center justify-center gap-2 rounded-2xl bg-primary-light px-4 py-3"
+          >
+            <Mic size={18} color={colors.light.primary} />
+            <Text className="text-primary font-semibold" accessibilityLiveRegion="polite">{voiceLabel}</Text>
+          </Pressable>
 
           {mode === 'AI' ? (
             <View className="gap-5">
+              {voice.error && <Text accessibilityLiveRegion="polite" className="text-destructive text-sm">{voice.error}</Text>}
               <Text className="text-muted-foreground text-sm">
                 Use a plain-English description to prefill the form on this device. Review the details before saving.
               </Text>
@@ -325,6 +368,7 @@ export default function AddItemScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Parse description"
                     onPress={handleAiSend}
+                    disabled={voiceActive}
                     className="w-10 h-10 rounded-full bg-primary items-center justify-center active:opacity-90"
                   >
                     <Send size={18} color="#fff" />
@@ -336,6 +380,9 @@ export default function AddItemScreen() {
             </View>
           ) : (
             <View className="gap-5">
+              {voiceTranscript && (
+                <Text className="text-muted-foreground text-sm" accessibilityLiveRegion="polite">Heard: {voiceTranscript}</Text>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={photo ? 'Retake product photo' : 'Take product photo'}
@@ -529,8 +576,8 @@ export default function AddItemScreen() {
         >
           {error && <Text className="text-destructive text-sm mb-2">{error}</Text>}
           <Button
-            onPress={mode === 'Form' ? handleSave : applyDescription}
-            disabled={mode === 'Form' ? conflicts.length > 0 || loadingProducts : !parsedPreview}
+            onPress={mode === 'Form' ? handleSave : () => { if (parsedPreview) applyDescription(parsedPreview); }}
+            disabled={mode === 'Form' ? conflicts.length > 0 || loadingProducts : !parsedPreview || voiceActive}
             loading={saving}
             className="bg-success rounded-full"
           >
