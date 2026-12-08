@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Check } from '@/components/ui/icons';
 import { formatCurrency } from '@/constants/catalog';
+import { invoiceGstRows } from '@/lib/gst';
 import { useInvoice } from '@/lib/merchant-data';
 
 export default function InvoiceSuccessScreen() {
@@ -69,10 +70,12 @@ export default function InvoiceSuccessScreen() {
                     <Text className="text-foreground">−{formatCurrency(invoice.metadata.discountAmount)}</Text>
                   </View>
                 )}
-                <View className="flex-row justify-between">
-                  <Text className="text-muted-foreground">GST</Text>
-                  <Text className="text-foreground">{formatCurrency(invoice.taxAmount)}</Text>
-                </View>
+                {invoiceGstRows(invoice).map(([label, amount]) => (
+                  <View key={label} className="flex-row justify-between">
+                    <Text className="text-muted-foreground">{label}</Text>
+                    <Text className="text-foreground">{formatCurrency(amount)}</Text>
+                  </View>
+                ))}
               </View>
               <View className="flex-row justify-between border-t border-border pt-3">
                 <Text className="text-foreground font-bold">Total</Text>

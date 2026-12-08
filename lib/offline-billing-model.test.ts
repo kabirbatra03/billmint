@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { invoiceGstRows } from './gst';
 import { acknowledgeBill, availableProducts, checkoutForSync, emptyBillingData, enqueueBill, makePendingBill, reconcileStock, rejectBill } from './offline-billing-model';
 
 const catalog = [{
@@ -61,6 +62,18 @@ test('uploads the saved GST registration and place of supply, including explicit
   assert.equal(unregistered.shopGstin, null);
   assert.equal(unregistered.shopStateCode, null);
   assert.equal(unregistered.placeOfSupply, null);
+});
+
+test('saved bills use split GST for the shop state, IGST for another state, and GST without registration', () => {
+  const shop = { gstin: '07ABCDE1234F1Z2', stateCode: '07' };
+  const items = [{ ...line, quantity: 1, unitPrice: 1, total: 1 }];
+  const sameState = makePendingBill('local-same-state', date, items, null, 0, undefined, shop);
+  const interstate = makePendingBill('local-interstate', date, items, null, 0, '27', shop);
+  const unregistered = makePendingBill('local-unregistered', date, items, null, 0, '27', null);
+
+  assert.deepEqual(invoiceGstRows(sameState.invoice), [['CGST', 0.03], ['SGST', 0.02]]);
+  assert.deepEqual(invoiceGstRows(interstate.invoice), [['IGST', 0.05]]);
+  assert.deepEqual(invoiceGstRows(unregistered.invoice), [['GST', 0.05]]);
 });
 
 test('an unloaded GST profile leaves the server default intact after restoring the bill', () => {
