@@ -10,8 +10,8 @@ import { Barcode, Camera, Close } from '@/components/ui/icons';
 import { api } from '@/lib/api';
 import { useBillingSession } from '@/lib/billing-session';
 import { captureProductPhoto } from '@/lib/capture-product-photo';
-import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/lib/catalog';
-import { useProducts } from '@/lib/merchant-data';
+import { photoMatchCartLine } from '@/lib/catalog';
+import { useProducts, type CatalogProduct } from '@/lib/merchant-data';
 import { stageProductPhoto } from '@/lib/product-photo-draft';
 import { photoUri, type PhotoMatch, type ProductPhoto } from '@/lib/product-vision';
 import { useCartStore } from '@/store/cartStore';
@@ -146,20 +146,28 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
   }
 
   function billMatch(match: PhotoMatch) {
-    const product = products?.find(({ id }) => id === match.id);
-    const variant = product?.variants.length === 1 ? product.variants[0] : undefined;
-    if (!product || !variant) {
-      router.push({ pathname: '/product/[id]', params: { id: match.id, mode: 'scan' } });
-      return;
-    }
+    void run(async (signal) => {
+      const { product } = await api<{ product: CatalogProduct }>(`/api/products/${encodeURIComponent(match.id)}`, {
+        headers, signal, cache: 'no-store',
+      });
+      if (signal.aborted) return;
 
-    const { items, addItem } = useCartStore.getState();
-    if (variantStock(variant) <= variantCartQuantity(items, variant)) {
-      setError(`${product.name} is out of stock.`);
-      return;
-    }
-    addItem(cartLine(catalogSummary(product), variant, 1));
-    router.dismissTo('/(tabs)/cart');
+      if (product.variants.length !== 1) {
+        router.push({ pathname: '/product/[id]', params: { id: product.id, mode: 'scan' } });
+        return;
+      }
+
+      const [variant] = product.variants;
+      const cachedVariant = products?.find(({ id }) => id === product.id)?.variants.find(({ id }) => id === variant.id);
+      const { items, addItem } = useCartStore.getState();
+      const line = photoMatchCartLine(product, variant, items, cachedVariant);
+      if (!line) {
+        setError(`${product.name} is out of stock.`);
+        return;
+      }
+      addItem(line);
+      router.dismissTo('/(tabs)/cart');
+    });
   }
 
   return (
@@ -227,8 +235,6 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
             <>
               {attach ? (
                 <Button onPress={usePhoto} loading={busy}>{productId ? 'Save product photo' : 'Use this photo'}</Button>
-              ) : busy ? (
-                <Text accessibilityLiveRegion="polite" className="text-white text-center">Looking for items in your shop…</Text>
               ) : matches ? (
                 <>
                   <Text accessibilityLiveRegion="polite" className="text-white text-lg font-semibold">
@@ -237,8 +243,9 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
                   {matches.length > 0 && (
                     <Text className="text-white/80">Check the photo and name, then tap the correct item to bill it.</Text>
                   )}
+                  {busy && <Text accessibilityLiveRegion="polite" className="text-white">Checking the current item price…</Text>}
                   {matches.map((match) => (
-                    <Pressable key={match.id} accessibilityRole="button" accessibilityLabel={`Bill ${match.name}, ${match.sku}`}
+                    <Pressable key={match.id} disabled={busy} accessibilityRole="button" accessibilityLabel={`Bill ${match.name}, ${match.sku}`}
                       onPress={() => billMatch(match)} className="rounded-2xl bg-card p-3 flex-row gap-3 items-center">
                       <Image source={{ uri: photoUri(match.jpeg) }} className="w-14 h-14 rounded-lg" />
                       <View className="flex-1">
@@ -247,8 +254,10 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
                       </View>
                     </Pressable>
                   ))}
-                  <Button onPress={usePhoto}>Add as new item</Button>
+                  <Button disabled={busy} onPress={usePhoto}>Add as new item</Button>
                 </>
+              ) : busy ? (
+                <Text accessibilityLiveRegion="polite" className="text-white text-center">Looking for items in your shop…</Text>
               ) : (
                 <Button onPress={() => void run((signal) => findMatches(photo, signal))}>Retry matching</Button>
               )}

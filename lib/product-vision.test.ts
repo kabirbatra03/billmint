@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { encode } from 'jpeg-js';
+import { photoMatchCartLine } from './catalog';
 import { fingerprintPixels, isFingerprint, rankPhotoMatches } from './product-vision';
 
 function itemPhoto(rgb: readonly number[], background = 220, brightness = 0) {
@@ -19,6 +20,19 @@ function itemPhoto(rgb: readonly number[], background = 220, brightness = 0) {
     fingerprint: fingerprintPixels(data, width, height),
   };
 }
+
+test('photo billing uses the live price without ignoring stock reserved in the local billing catalog', () => {
+  const matched = {
+    id: 'item', name: 'Red item', sku: 'RED', description: null, metadata: {},
+    variants: [{ id: 'red-default', name: 'Default', sku: 'RED-D', price: 150, cost: 25, metadata: { stockQty: 4 } }],
+  };
+  const [current] = matched.variants;
+  const cached = { ...current, price: 100, metadata: { stockQty: 1 } };
+  const line = photoMatchCartLine(matched, current, [], cached);
+  assert.ok(line);
+  assert.equal(line.unitPrice, 150);
+  assert.equal(photoMatchCartLine(matched, current, [{ ...line, id: 'cart-line', total: 150 }], cached), null);
+});
 
 test('photo ranking favors a close item with a new background and rejects a different color', () => {
   const saved = itemPhoto([210, 35, 35]);
