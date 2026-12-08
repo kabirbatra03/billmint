@@ -25,7 +25,8 @@ export default function InvoiceSuccessScreen() {
   const { data: session } = useSession();
   const { data: upiId, loading: loadingUpiId, error: upiError, refresh: refreshUpiId } = useShopUpiId();
   const issuer = session?.user.id === owner ? session?.user.name : undefined;
-  const paymentUri = online && invoice ? upiPaymentUri(upiId, issuer, invoice.total, invoice.invoiceNumber) : null;
+  const paymentUri = online && invoice && !invoice.pendingSync
+    ? upiPaymentUri(upiId, issuer, invoice.total, invoice.invoiceNumber) : null;
   const paymentQr = useMemo(() => upiQrSvg(paymentUri), [paymentUri]);
 
   function handleBackHome() {
