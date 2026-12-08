@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseInventoryDescription } from './inventory-description';
+
+test('parses the spoken purchase with a total but does not guess how to split it across sizes', () => {
+  assert.deepEqual(parseInventoryDescription('I just purchased 10 kurtis size M L price 499'), {
+    name: 'kurtis',
+    category: 'Kurtis',
+    sku: undefined,
+    costPrice: undefined,
+    sellingPrice: 499,
+    mrp: undefined,
+    quantity: 10,
+    sizes: [{ name: 'M', quantity: undefined }, { name: 'L', quantity: undefined }],
+  });
+});
+
+test('handles spoken amounts and size names alongside typed purchase details', () => {
+  const draft = parseInventoryDescription(
+    "I've just bought ten pieces of linen shirts in sizes medium and extra large with cost rupees three hundred and fifty and selling price four hundred ninety-nine rupees each.",
+  );
+  assert.equal(draft?.name, 'linen shirts');
+  assert.equal(draft?.quantity, 10);
+  assert.equal(draft?.costPrice, 350);
+  assert.equal(draft?.sellingPrice, 499);
+  assert.deepEqual(draft?.sizes, [{ name: 'M', quantity: undefined }, { name: 'XL', quantity: undefined }]);
+});
+
+test('keeps typed SKU, prices and explicit variant quantities', () => {
+  const draft = parseInventoryDescription('Linen shirts, sizes M: 10 and L: 20, cost Rs 950, sell at ₹1899, SKU LS-123.');
+  assert.equal(draft?.name, 'Linen shirts');
+  assert.equal(draft?.sku, 'LS-123');
+  assert.equal(draft?.costPrice, 950);
+  assert.equal(draft?.sellingPrice, 1899);
+  assert.deepEqual(draft?.sizes, [{ name: 'M', quantity: 10 }, { name: 'L', quantity: 20 }]);
+});
+
+test('retains per-size stock and words within a typed name', () => {
+  const draft = parseInventoryDescription('Add One-Shoulder Kurtis, sizes L and XL, 25 pieces each, cost ₹1,200.');
+  assert.equal(draft?.name, 'One-Shoulder Kurtis');
+  assert.equal(draft?.quantity, undefined);
+  assert.equal(draft?.costPrice, 1200);
+  assert.deepEqual(draft?.sizes, [{ name: 'L', quantity: 25 }, { name: 'XL', quantity: 25 }]);
+  assert.equal(parseInventoryDescription('I just purchased 10 pieces.'), null);
+});

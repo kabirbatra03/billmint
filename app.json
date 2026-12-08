@@ -35,7 +35,14 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "BillMint uses the microphone to enter stock by voice.",
+          "speechRecognitionPermission": "BillMint uses speech recognition to fill in your stock form."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
