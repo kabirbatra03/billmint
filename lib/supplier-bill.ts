@@ -50,10 +50,13 @@ function findHeader(line: string) {
   const qty = columns.findIndex((field) => field === 'QTY' || field === 'QUANTITY');
   const cost = columns.findIndex((field) => /^(?:UNIT\s+(?:PRICE|COST)|RATE|PRICE)$/.test(field));
   if (qty < 0 || cost <= qty) return null;
+  const total = columns.some((field) => /^(?:DISC|TAX|[CSI]?GST)/.test(field)) ? -1 :
+    columns.findIndex((field) => /^(?:(?:NET|TOTAL)\s+AMOUNT|AMOUNT|TOTAL|VALUE)$/.test(field));
   return {
     qty,
     cost,
     columns,
+    total,
     serial: /(?:\b(?:s\.?\s*(?:no|n)|sr\.?|sl\.?|no\.?)\s*\.?|#)\s*$/i.test(line.slice(0, label.index)),
   };
 }
@@ -92,6 +95,8 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
     }
     quantity = parseNumber(values[header.qty]);
     unitCost = parseNumber(values[header.cost]);
+    if (header.total >= 0 && quantity !== null && unitCost !== null &&
+      Math.abs(Number(parseNumber(values[header.total])) - quantity * unitCost) > 0.011) return null;
     if (header.serial && /^\d+[.)]?$/.test(tokens[0] ?? '')) tokens.shift();
   } else {
     const amount = parseNumber(tokens.pop() ?? '');

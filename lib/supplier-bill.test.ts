@@ -29,6 +29,12 @@ test('does not round fractional stock or guess missing table fields', () => {
   assert.deepEqual(parseSupplierBill('Description HSN Qty Rate Amount\nFlour 1001 1.5 80.00 120.00\nOil 1508 2 120.00\nGrand Total 900'), []);
 });
 
+test('does not shift a numeric product suffix into Qty when the line total is missing', () => {
+  assert.deepEqual(parseSupplierBill('Description Qty Rate Amount\nSoap 100 2 50\nSoap 100 2 50 100'), [
+    { name: 'Soap 100', quantity: 2, unitCost: 50 },
+  ]);
+});
+
 test('counts Tax % and Total Amount as one column each', () => {
   assert.deepEqual(parseSupplierBill('Description Qty Rate Tax % Amount\nSoap 2 50 5% 105'), [
     { name: 'Soap', quantity: 2, unitCost: 50 },
