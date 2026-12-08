@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { salesPeriodKey, salesPeriodRange, shiftSalesPeriod, summarizeSales } from './sales-reports';
+import { salesPeriodKey, salesPeriodRange, salesReportOfflineMessage, shiftSalesPeriod, summarizeSales } from './sales-reports';
 
 test('report periods use IST, with an exclusive end and valid calendar dates', () => {
   const day = salesPeriodRange('daily', '2024-02-29');
@@ -57,4 +57,12 @@ test('an empty period has zero totals and no entries', () => {
     gst: { total: 0, cgst: 0, sgst: 0, igst: 0, unsplit: 0 },
     dailyTotals: [], topItems: [],
   });
+});
+
+test('the offline notice distinguishes an unavailable report from a previously loaded empty report', () => {
+  const emptyReport = summarizeSales([]);
+  assert.equal(salesReportOfflineMessage(false), 'Reconnect to load the sales report for this period.');
+  assert.equal(salesReportOfflineMessage(false, emptyReport), 'Showing the last loaded report for this period. Reconnect to refresh it.');
+  assert.equal(salesReportOfflineMessage(true), undefined);
+  assert.equal(salesReportOfflineMessage(true, emptyReport), undefined);
 });

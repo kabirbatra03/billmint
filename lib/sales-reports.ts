@@ -91,3 +91,10 @@ export function summarizeSales(rows: readonly ReportInvoice[]) {
 }
 
 export type SalesReport = ReturnType<typeof summarizeSales>;
+
+export function salesReportOfflineMessage(online: boolean, report?: SalesReport) {
+  if (online) return undefined;
+  return report
+    ? 'Showing the last loaded report for this period. Reconnect to refresh it.'
+    : 'Reconnect to load the sales report for this period.';
+}
