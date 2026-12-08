@@ -13,10 +13,10 @@ import { useBillingSession } from '@/lib/billing-session';
 import { useProducts, type CatalogProduct } from '@/lib/merchant-data';
 import { nanoid } from '@/lib/nanoid';
 import { refreshBillingResource } from '@/lib/offline-billing';
-import { billTextFromFragments, MAX_SUPPLIER_BILL_ROWS, parseSupplierBill, supplierBillNameKey } from '@/lib/supplier-bill';
+import { billTextFromFragments, isSupplierBillGstRate, MAX_SUPPLIER_BILL_ROWS, parseSupplierBill, supplierBillNameKey } from '@/lib/supplier-bill';
 import { supplierBillOcr } from '@/lib/supplier-bill-ocr';
 
-type DraftRow = { id: string; name: string; quantity: string; unitCost: string; variantId?: string | null };
+type DraftRow = { id: string; name: string; quantity: string; unitCost: string; gstRate: string; variantId?: string | null };
 
 function matchesFor(row: DraftRow, products: CatalogProduct[]) {
   const key = supplierBillNameKey(row.name);
@@ -73,8 +73,8 @@ export default function SupplierBillScreen() {
       if (photo?.startsWith('file:')) void deleteAsync(photo, { idempotent: true }).catch(() => {});
       setPhoto(uri);
       uri = undefined;
-      setRows(parsed.map(({ name, quantity, unitCost }) => ({
-        id: nanoid(), name, quantity: String(quantity), unitCost: String(unitCost),
+      setRows(parsed.map(({ name, quantity, unitCost, gstRate }) => ({
+        id: nanoid(), name, quantity: String(quantity), unitCost: String(unitCost), gstRate: String(gstRate ?? ''),
       })));
       setNotice(parsed.length ? 'Check every line against the original bill. Add any missing items before saving.'
         : 'No line items were found. Try a clearer photo or add the items below.');
@@ -93,6 +93,7 @@ export default function SupplierBillScreen() {
       name: row.name.trim(),
       quantity: /^\d+$/.test(row.quantity.trim()) ? Number(row.quantity) : NaN,
       unitCost: /^\d+(?:\.\d{1,2})?$/.test(row.unitCost.trim()) ? Number(row.unitCost) : NaN,
+      gstRate: /^\d+(?:\.\d{1,2})?$/.test(row.gstRate.trim()) ? Number(row.gstRate) : undefined,
       variantId: rowTarget(row, matchesFor(row, products)),
     }));
     const invalid = reviewed.findIndex((row) => !row.name || row.name.length > 160 ||
@@ -105,6 +106,11 @@ export default function SupplierBillScreen() {
       setError('Choose the stock variant or select New product for each matching item.');
       return;
     }
+    const invalidGst = reviewed.findIndex(({ variantId, gstRate }) => variantId === null && !isSupplierBillGstRate(gstRate));
+    if (invalidGst !== -1) {
+      setError(`Row ${invalidGst + 1}: confirm the GST rate for this new product. Enter 0 if it is not taxable.`);
+      return;
+    }
     Keyboard.dismiss();
     locked.current = true;
     setBusy('save');
@@ -113,7 +119,10 @@ export default function SupplierBillScreen() {
       await api('/api/products/supplier-bill', {
         method: 'POST',
         headers: { 'X-BillMint-Owner': owner },
-        body: JSON.stringify({ importId, rows: reviewed }),
+        body: JSON.stringify({
+          importId,
+          rows: reviewed.map(({ gstRate, ...row }) => row.variantId === null ? { ...row, gstRate } : row),
+        }),
       });
       if (photo?.startsWith('file:')) void deleteAsync(photo, { idempotent: true }).catch(() => {});
       await refreshBillingResource(owner, 'products');
@@ -189,11 +198,16 @@ export default function SupplierBillScreen() {
                       )}
                     </View>
                   )}
+                  {products && selected === null && (
+                    <Input label="GST rate (%)" accessibilityLabel={`GST rate, item ${index + 1}`} editable={!busy}
+                      keyboardType="decimal-pad" placeholder="Enter 0 if not taxable" value={row.gstRate}
+                      onChangeText={(gstRate) => update(row.id, { gstRate })} />
+                  )}
                 </View>
               );
             })}
             <Button variant="outline" disabled={!!busy || rows.length >= MAX_SUPPLIER_BILL_ROWS}
-              onPress={() => setRows((current) => [...(current ?? []), { id: nanoid(), name: '', quantity: '', unitCost: '' }])}>
+              onPress={() => setRows((current) => [...(current ?? []), { id: nanoid(), name: '', quantity: '', unitCost: '', gstRate: '' }])}>
               Add row
             </Button>
           </>

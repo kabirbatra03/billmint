@@ -3,9 +3,9 @@ import type { db } from '@/db/client';
 import { products, productVariants, stockTransactions } from '@/db/schema';
 import { isNonNegativeNumber, isRecord } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
-import { MAX_SUPPLIER_BILL_ROWS, supplierBillNameKey, type SupplierBillItem } from '@/lib/supplier-bill';
+import { isSupplierBillGstRate, MAX_SUPPLIER_BILL_ROWS, supplierBillNameKey, type SupplierBillItem } from '@/lib/supplier-bill';
 
-type StockRow = SupplierBillItem & { variantId: string | null };
+type StockRow = Omit<SupplierBillItem, 'gstRate'> & ({ variantId: null; gstRate: number } | { variantId: string });
 type StockImport = { importId: string; rows: StockRow[] };
 
 export function readSupplierBillStock(body: Record<string, unknown>): StockImport | null {
@@ -19,7 +19,13 @@ export function readSupplierBillStock(body: Record<string, unknown>): StockImpor
       !isNonNegativeNumber(row.unitCost) || !Number.isSafeInteger(Math.round(row.unitCost * 100)) ||
       row.unitCost !== Math.round(row.unitCost * 100) / 100 ||
       (row.variantId !== null && (typeof row.variantId !== 'string' || !row.variantId || row.variantId.length > 128))) return null;
-    cleanRows.push({ name: row.name.trim(), quantity: row.quantity, unitCost: row.unitCost, variantId: row.variantId });
+    const item = { name: row.name.trim(), quantity: row.quantity, unitCost: row.unitCost };
+    if (row.variantId === null) {
+      if (!isSupplierBillGstRate(row.gstRate)) return null;
+      cleanRows.push({ ...item, variantId: null, gstRate: row.gstRate });
+    } else {
+      cleanRows.push({ ...item, variantId: row.variantId });
+    }
   }
   return { importId, rows: cleanRows };
 }
@@ -48,20 +54,26 @@ export function receiveSupplierBillStock(database: typeof db, ownerId: string, {
     }
 
     const variants = new Map(existing.map(({ variant }) => [variant.id, variant]));
-    const newProducts = new Map<string, { id: string; name: string; sku: string; variantId: string; cost: number }>();
+    const newProducts = new Map<string, { id: string; name: string; sku: string; variantId: string; cost: number; gstRate: number }>();
     const runningQty = new Map<string, number>();
     const planned = [];
     for (const row of rows) {
-      let variantId = row.variantId;
-      if (variantId === null) {
+      let variantId: string;
+      if (row.variantId === null) {
         const key = supplierBillNameKey(row.name);
         let product = newProducts.get(key);
         if (!product) {
           const id = nanoid();
-          product = { id, name: row.name, sku: `BILL-${id.toUpperCase()}`, variantId: nanoid(), cost: row.unitCost };
+          product = {
+            id, name: row.name, sku: `BILL-${id.toUpperCase()}`, variantId: nanoid(), cost: row.unitCost, gstRate: row.gstRate,
+          };
           newProducts.set(key, product);
+        } else if (product.gstRate !== row.gstRate) {
+          return { error: `Enter the same GST rate for every row creating ${row.name}.`, status: 400 };
         }
         variantId = product.variantId;
+      } else {
+        variantId = row.variantId;
       }
       const metadata = row.variantId === null ? { size: 'Default' } : variants.get(variantId)?.metadata ?? {};
       const previousQty = runningQty.get(variantId) ?? (isNonNegativeNumber(metadata.stockQty) ? metadata.stockQty : 0);
@@ -73,8 +85,8 @@ export function receiveSupplierBillStock(database: typeof db, ownerId: string, {
       planned.push({ row, variantId, metadata, previousQty, stockQty });
     }
 
-    for (const { id, name, sku, variantId, cost } of newProducts.values()) {
-      tx.insert(products).values({ id, ownerId, name, sku }).run();
+    for (const { id, name, sku, variantId, cost, gstRate } of newProducts.values()) {
+      tx.insert(products).values({ id, ownerId, name, sku, metadata: { gstRate } }).run();
       tx.insert(productVariants).values({
         id: variantId, productId: id, name: 'Default', sku: `${sku}-Default`, price: cost,
       }).run();

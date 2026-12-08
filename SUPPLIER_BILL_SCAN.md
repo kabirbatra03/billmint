@@ -6,7 +6,8 @@
 3. Check each name, whole-unit quantity and unit purchase cost against the
    photo. Add missed rows and remove incorrect ones. Exact product names
    match inventory items; choose the variant if there is more than one match,
-   or choose **New product**.
+   or choose **New product**. Confirm GST for new products; enter 0 for items
+   that aren't taxable. Restocking an existing variant keeps its catalog GST.
 4. With a connection to BillMint, tap **Save to stock**. All rows are saved
    together. Each row creates an incoming stock transaction. A matched
    variant keeps its selling price and gets the latest purchase cost. A new

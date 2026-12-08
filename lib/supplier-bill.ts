@@ -1,11 +1,15 @@
 import { roundMoney } from './money';
 
 export type BillTextFragment = { text: string; x: number; y: number; height: number };
-export type SupplierBillItem = { name: string; quantity: number; unitCost: number };
+export type SupplierBillItem = { name: string; quantity: number; unitCost: number; gstRate?: number };
 export const MAX_SUPPLIER_BILL_ROWS = 100;
 
 export function supplierBillNameKey(name: string) {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function isSupplierBillGstRate(rate: unknown): rate is number {
+  return typeof rate === 'number' && rate >= 0 && rate <= 100 && roundMoney(rate) === rate;
 }
 
 export function billTextFromFragments(fragments: BillTextFragment[]): string {
@@ -75,11 +79,30 @@ function takeQuantity(tokens: string[]) {
   return { value, unit: unit ?? raw.slice(value.length) };
 }
 
+function gstRateFromColumns(columns: string[], values: string[]) {
+  const rates = new Map<string, number>();
+  for (const [i, column] of columns.entries()) {
+    const field = column.replace(/\s*%$/, '');
+    if (!/^(?:[CSI]?GST|TAX)$/.test(field) || (!column.endsWith('%') && !values[i].endsWith('%'))) continue;
+    const rate = parseNumber(values[i]);
+    if (isSupplierBillGstRate(rate)) rates.set(field, rate);
+  }
+  const combined = rates.get('GST') ?? rates.get('IGST') ?? rates.get('TAX');
+  if (combined !== undefined) return combined;
+  const central = rates.get('CGST');
+  const state = rates.get('SGST');
+  if (central !== undefined && state !== undefined) {
+    const sum = roundMoney(central + state);
+    if (isSupplierBillGstRate(sum)) return sum;
+  }
+}
+
 function parseRow(line: string, header: ReturnType<typeof findHeader>): SupplierBillItem | null {
   const tokens = tokensForRow(line);
   let quantity: number | null;
   let unitCost: number | null;
   let perDozen = false;
+  let gstRate: number | undefined;
   if (header) {
     const values = header.columns.map(() => '');
     for (let i = header.columns.length - 1; i >= 0; i--) {
@@ -95,6 +118,7 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
     }
     quantity = parseNumber(values[header.qty]);
     unitCost = parseNumber(values[header.cost]);
+    gstRate = gstRateFromColumns(header.columns, values);
     if (header.total >= 0 && quantity !== null && unitCost !== null &&
       Math.abs(Number(parseNumber(values[header.total])) - quantity * unitCost) > 0.011) return null;
     if (header.serial && /^\d+[.)]?$/.test(tokens[0] ?? '')) tokens.shift();
@@ -114,7 +138,7 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
   }
   const name = tokens.join(' ');
   return /\p{L}/u.test(name) && quantity !== null && Number.isSafeInteger(quantity) && quantity > 0 && unitCost !== null
-    ? { name, quantity, unitCost } : null;
+    ? { name, quantity, unitCost, ...(gstRate !== undefined && { gstRate }) } : null;
 }
 
 export function parseSupplierBill(text: string): SupplierBillItem[] {

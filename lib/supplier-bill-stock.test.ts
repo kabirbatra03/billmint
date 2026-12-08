@@ -4,12 +4,13 @@ import Database from 'better-sqlite3';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { cartLine, catalogSummary } from '@/lib/catalog';
 import * as schema from '@/db/schema';
 import { readSupplierBillStock, receiveSupplierBillStock } from './supplier-bill-stock';
 
 const { products, productVariants, stockTransactions } = schema;
 const importId = 'supplierbill0001';
-const newRow = { name: 'Basmati Rice 5kg', quantity: 12, unitCost: 1200.50, variantId: null };
+const newRow = { name: 'Basmati Rice 5kg', quantity: 12, unitCost: 1200.50, variantId: null, gstRate: 5 };
 
 function openCatalog(t: { after(cleanup: () => void): void }) {
   const sqlite = new Database(':memory:');
@@ -69,4 +70,17 @@ test('rejects nonpositive or fractional quantities, bad prices and missing varia
     { unitCost: Infinity }, { variantId: undefined }]) {
     assert.equal(readSupplierBillStock({ importId, rows: [{ ...newRow, ...invalid }] }), null);
   }
+});
+
+test('requires an explicit GST rate for new items and uses it at checkout', (t) => {
+  const db = openCatalog(t);
+  for (const gstRate of [undefined, -1, 101, 2.555, '5']) {
+    assert.equal(readSupplierBillStock({ importId, rows: [{ ...newRow, gstRate }] }), null);
+  }
+  const bill = readSupplierBillStock({ importId, rows: [newRow] });
+  assert.ok(bill);
+  assert.deepEqual(receiveSupplierBillStock(db, 'owner', bill), { count: 1 });
+  const imported = db.query.products.findFirst({ where: eq(products.name, newRow.name), with: { variants: true } }).sync();
+  assert.ok(imported);
+  assert.equal(cartLine(catalogSummary(imported), imported.variants[0], 1).taxRate, 5);
 });

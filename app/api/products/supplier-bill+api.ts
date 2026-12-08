@@ -8,7 +8,7 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
     const bill = readSupplierBillStock(await readBody(request));
-    if (!bill) return apiError('Enter a product name, a positive whole quantity and a valid unit cost for every row.');
+    if (!bill) return apiError('Enter a product name, a positive whole quantity and a valid unit cost for every row, and a GST rate for each new product.');
     const result = receiveSupplierBillStock(db, user.id, bill);
     return result.error ? apiError(result.error, result.status) : Response.json({ count: result.count });
   } catch (error) {

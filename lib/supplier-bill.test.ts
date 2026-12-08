@@ -11,8 +11,8 @@ test('reads GST invoice rows and ignores metadata, taxes and totals', () => {
     2 | Groundnut Oil 1L | 1508 | 6 | Rs. 140.00 | 5% | 882.00
     Sub Total 2 3 6 18 500.00
   `), [
-    { name: 'Basmati Rice 5 kg', quantity: 12, unitCost: 1200.5 },
-    { name: 'Groundnut Oil 1L', quantity: 6, unitCost: 140 },
+    { name: 'Basmati Rice 5 kg', quantity: 12, unitCost: 1200.5, gstRate: 5 },
+    { name: 'Groundnut Oil 1L', quantity: 6, unitCost: 140, gstRate: 5 },
   ]);
 });
 
@@ -37,7 +37,7 @@ test('does not shift a numeric product suffix into Qty when the line total is mi
 
 test('counts Tax % and Total Amount as one column each', () => {
   assert.deepEqual(parseSupplierBill('Description Qty Rate Tax % Amount\nSoap 2 50 5% 105'), [
-    { name: 'Soap', quantity: 2, unitCost: 50 },
+    { name: 'Soap', quantity: 2, unitCost: 50, gstRate: 5 },
   ]);
   assert.deepEqual(parseSupplierBill('Description Qty Rate Total Amount\nSoap 2 50 100'), [
     { name: 'Soap', quantity: 2, unitCost: 50 },
@@ -56,14 +56,23 @@ test('converts dozens to pieces and retains a two-decimal per-piece cost', () =>
   ]);
 });
 
+test('prefills GST from percentage columns but not from tax amounts', () => {
+  assert.deepEqual(parseSupplierBill('Item Qty Rate CGST % SGST % Amount\nTea 2 50 2.5 2.5 105'), [
+    { name: 'Tea', quantity: 2, unitCost: 50, gstRate: 5 },
+  ]);
+  assert.deepEqual(parseSupplierBill('Item Qty Rate GST Amount\nTea 2 50 18.00 118'), [
+    { name: 'Tea', quantity: 2, unitCost: 50 },
+  ]);
+});
+
 test('reads rows when OCR confuses a zero with O or splits a decimal', () => {
   assert.deepEqual(parseSupplierBill([
     'No. Description HSN Qty Rate GST % Amount',
     '1 Basmati Rice 5kg 100630 12 480.00 5% 5760.O0',
     '2 SunflOwer Oil 1L 151219 8 129. 00 5% 1032. 00',
   ].join('\n')), [
-    { name: 'Basmati Rice 5kg', quantity: 12, unitCost: 480 },
-    { name: 'SunflOwer Oil 1L', quantity: 8, unitCost: 129 },
+    { name: 'Basmati Rice 5kg', quantity: 12, unitCost: 480, gstRate: 5 },
+    { name: 'SunflOwer Oil 1L', quantity: 8, unitCost: 129, gstRate: 5 },
   ]);
 });
 
