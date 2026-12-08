@@ -130,13 +130,14 @@ function* matchLabelledPrices(input: string) {
 }
 
 export function parseInventoryDescription(input: string): InventoryDescription | null {
-  let rest = normalizeSpokenNumbers(input.trim().replace(/^[“"‘']|[”"’']$/g, ''));
+  let rest = input.trim().replace(/^[“"‘']|[”"’']$/g, '');
   const take = (pattern: RegExp) => {
     const found = pattern.exec(rest);
     if (found) rest = rest.slice(0, found.index) + ' ; ' + rest.slice(found.index + found[0].length);
     return found;
   };
   const sku = take(/\bsku\s*[:=#]?\s*([a-z0-9][a-z0-9._/-]*[a-z0-9]|[a-z0-9])\b/i)?.[1];
+  rest = normalizeSpokenNumbers(rest);
   const explicitCategory = take(/\bcategory\s*[:=]?\s*(kurtis?|sarees?|saris?|sets?|dupattas?|shirts?|other)\b/i)?.[1];
   let costPrice: number | undefined;
   let mrp: number | undefined;

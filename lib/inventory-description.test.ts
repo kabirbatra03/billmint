@@ -49,6 +49,14 @@ test('parses compound prices in abbreviated and full spoken forms', () => {
   }
 });
 
+test('keeps SKU tokens intact while normalizing spoken fields', () => {
+  const draft = parseInventoryDescription('I just purchased ten shirts SKU STOCK-ONE price ninety-nine');
+  assert.equal(draft?.sku, 'STOCK-ONE');
+  assert.equal(draft?.name, 'shirts');
+  assert.equal(draft?.quantity, 10);
+  assert.equal(draft?.sellingPrice, 99);
+});
+
 test('retains per-size stock and words within a typed name', () => {
   const draft = parseInventoryDescription('Add One-Shoulder Kurtis, sizes L and XL, 25 pieces each, cost ₹1,200.');
   assert.equal(draft?.name, 'One-Shoulder Kurtis');
