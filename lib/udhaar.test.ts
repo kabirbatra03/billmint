@@ -87,7 +87,7 @@ test('udhaar APIs isolate checkout, balances and repayments while applying payme
   const { invoice: paidInvoice } = await (await readInvoice(first, (await paid.json()).id)).json();
   assert.equal(paidInvoice.paidAmount, 20.05);
   assert.equal(paidInvoice.balanceDue, 0);
-  assert.equal(paidInvoice.metadata.paymentTracked, true);
+  assert.equal(paidInvoice.metadata.paidAtCheckout, 20.05);
 
   const saved = { clientId: `local-${'a'.repeat(24)}`, savedAt: '2024-01-01T10:00:00.000Z' };
   const created = await charge(first, id, 129.99, 0, saved);
@@ -122,6 +122,7 @@ test('udhaar APIs isolate checkout, balances and repayments while applying payme
   const { invoice: cleared } = await (await readInvoice(first, saved.clientId)).json();
   assert.equal(cleared.paidAmount, 129.99);
   assert.equal(cleared.balanceDue, 0);
+  assert.equal(cleared.metadata.paidAtCheckout, 0);
 
   assert.equal((await pay(first, 40)).status, 201);
   assert.deepEqual(await balanceRows(first), [{ id, name: 'Anita', phone: null, balanceDue: 0 }]);

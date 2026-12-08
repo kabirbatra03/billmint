@@ -26,12 +26,17 @@ test('omits payment URIs without a usable payee or positive payable amount', () 
   }
 });
 
-test('invoice QR uses a positive tracked balance and otherwise retains the original total', () => {
+test('invoice QR uses the total for paid checkout, the balance for credit, and no QR after repayment', () => {
   const invoice = { invoiceNumber: 'INV-1', total: 100, balanceDue: 0, metadata: null };
   assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', invoice) ?? '', /&am=100\.00&/);
-  const tracked = { ...invoice, metadata: { paymentTracked: true } };
-  assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', tracked) ?? '', /&am=100\.00&/);
-  assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', { ...tracked, balanceDue: 27.25 }) ?? '', /&am=27\.25&/);
+  const paidAtCheckout = { ...invoice, metadata: { paidAtCheckout: 100 } };
+  assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', paidAtCheckout) ?? '', /&am=100\.00&/);
+  for (const initialPayment of [0, 40]) {
+    const udhaar = { ...invoice, metadata: { paidAtCheckout: initialPayment } };
+    const outstanding = { ...udhaar, balanceDue: 27.25 };
+    assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', outstanding) ?? '', /&am=27\.25&/);
+    assert.equal(invoiceUpiPaymentUri('shop@bank', 'Shop', udhaar), null);
+  }
 });
 
 test('invoice PDF HTML embeds the local QR graphic only when the shop has a UPI ID', () => {
