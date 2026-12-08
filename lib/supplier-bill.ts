@@ -105,7 +105,31 @@ function gstRateFromColumns(columns: string[], values: string[]) {
   return candidates.find((rate) => rate > 0) ?? candidates[0];
 }
 
-function parseRow(line: string, header: ReturnType<typeof findHeader>): SupplierBillItem | null {
+function gstSummaryRates(lines: string[]) {
+  const rates = new Map<string, Set<number>>();
+  for (const line of lines) {
+    const match = /^(GST|IGST|CGST|SGST|TAX)\s*[:@]?\s*\(?\s*(\d+(?:\.\d{1,2})?)\s*%/i.exec(line);
+    if (!match) continue;
+    const rate = Number(match[2]);
+    if (!isSupplierBillGstRate(rate)) continue;
+    const field = match[1].toUpperCase();
+    if (!rates.has(field)) rates.set(field, new Set());
+    rates.get(field)!.add(rate);
+  }
+  const totals = [...(rates.get('GST') ?? []), ...(rates.get('IGST') ?? []), ...(rates.get('TAX') ?? [])];
+  for (const rate of rates.get('CGST') ?? []) {
+    if (rates.get('SGST')?.has(rate) && isSupplierBillGstRate(roundMoney(rate * 2))) totals.push(roundMoney(rate * 2));
+  }
+  return totals;
+}
+
+function matchesBillAmount(amount: number, quantity: number, unitCost: number, gstRates: number[]) {
+  const base = quantity * unitCost;
+  return Math.abs(amount - base) <= 0.011 ||
+    gstRates.some((rate) => Math.abs(amount - roundMoney(base * (1 + rate / 100))) <= 0.011);
+}
+
+function parseRow(line: string, header: ReturnType<typeof findHeader>, summaryRates: number[]): SupplierBillItem | null {
   const tokens = tokensForRow(line);
   let quantity: number | null;
   let unitCost: number | null;
@@ -128,7 +152,7 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
     unitCost = parseNumber(values[header.cost]);
     gstRate = gstRateFromColumns(header.columns, values);
     if (header.total >= 0 && quantity !== null && unitCost !== null &&
-      Math.abs(Number(parseNumber(values[header.total])) - quantity * unitCost) > 0.011) return null;
+      !matchesBillAmount(Number(parseNumber(values[header.total])), quantity, unitCost, summaryRates)) return null;
     if (header.serial && /^\d+[.)]?$/.test(tokens[0] ?? '')) tokens.shift();
   } else {
     const amount = parseNumber(tokens.pop() ?? '');
@@ -137,7 +161,7 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
     quantity = parseNumber(value);
     perDozen = dozens.test(unit);
     if (amount === null || quantity === null || unitCost === null ||
-      Math.abs(amount - quantity * unitCost) > 0.011) return null;
+      !matchesBillAmount(amount, quantity, unitCost, summaryRates)) return null;
     if (/^\d+[.)]$/.test(tokens[0] ?? '')) tokens.shift();
   }
   const name = tokens.join(' ');
@@ -149,6 +173,7 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
 export function parseSupplierBill(text: string): SupplierBillItem[] {
   const lines = text.split(/\r?\n/).map((line) => line.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
   const firstHeader = lines.findIndex(findHeader);
+  const summaryRates = gstSummaryRates(lines.slice(Math.max(firstHeader, 0)));
   let header: ReturnType<typeof findHeader> = null;
   const rows: SupplierBillItem[] = [];
   for (const line of lines.slice(Math.max(firstHeader, 0))) {
@@ -162,7 +187,7 @@ export function parseSupplierBill(text: string): SupplierBillItem[] {
       continue;
     }
     if (nonItem.test(line)) continue;
-    const row = parseRow(line, header);
+    const row = parseRow(line, header, summaryRates);
     if (row) rows.push(row);
   }
   return rows;

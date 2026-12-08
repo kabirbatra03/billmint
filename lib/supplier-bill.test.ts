@@ -35,6 +35,27 @@ test('does not shift a numeric product suffix into Qty when the line total is mi
   ]);
 });
 
+test('accepts base and GST-inclusive amounts when explicit rates are in the bill summary', () => {
+  assert.deepEqual(parseSupplierBill([
+    'Description Qty Rate Amount',
+    'Soap 100 2 50',
+    'Tea 2 50 118',
+    'Rice 2 50 100',
+    'Flour 2 50 105',
+    'Sub Total 300',
+    'CGST @ 9% 9',
+    'SGST @ 9% 9',
+    'GST 5% 5',
+  ].join('\n')), [
+    { name: 'Tea', quantity: 2, unitCost: 50 },
+    { name: 'Rice', quantity: 2, unitCost: 50 },
+    { name: 'Flour', quantity: 2, unitCost: 50 },
+  ]);
+  assert.deepEqual(parseSupplierBill('Tea 2 50 118\nTotal 118\nIGST 18% 18'), [
+    { name: 'Tea', quantity: 2, unitCost: 50 },
+  ]);
+});
+
 test('counts Tax % and Total Amount as one column each', () => {
   assert.deepEqual(parseSupplierBill('Description Qty Rate Tax % Amount\nSoap 2 50 5% 105'), [
     { name: 'Soap', quantity: 2, unitCost: 50, gstRate: 5 },
