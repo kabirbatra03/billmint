@@ -26,11 +26,11 @@ test('omits payment URIs without a usable payee or positive payable amount', () 
   }
 });
 
-test('tracked invoice QR charges only the unpaid balance; legacy invoices retain the original QR amount', () => {
+test('invoice QR uses a positive tracked balance and otherwise retains the original total', () => {
   const invoice = { invoiceNumber: 'INV-1', total: 100, balanceDue: 0, metadata: null };
   assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', invoice) ?? '', /&am=100\.00&/);
   const tracked = { ...invoice, metadata: { paymentTracked: true } };
-  assert.equal(invoiceUpiPaymentUri('shop@bank', 'Shop', tracked), null);
+  assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', tracked) ?? '', /&am=100\.00&/);
   assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', { ...tracked, balanceDue: 27.25 }) ?? '', /&am=27\.25&/);
 });
 

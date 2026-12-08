@@ -30,6 +30,7 @@ export function invoiceUpiPaymentUri(
   payeeName: string | undefined,
   invoice: Pick<InvoiceData, 'invoiceNumber' | 'total' | 'balanceDue' | 'metadata'>,
 ) {
-  const amount = invoice.metadata?.paymentTracked === true ? invoice.balanceDue ?? 0 : invoice.total;
+  const balanceDue = invoice.balanceDue ?? 0;
+  const amount = invoice.metadata?.paymentTracked === true && balanceDue > 0 ? balanceDue : invoice.total;
   return upiPaymentUri(upiId, payeeName, amount, invoice.invoiceNumber);
 }
