@@ -23,8 +23,9 @@ export type InvoiceData = Pick<Invoice, 'id' | 'invoiceNumber' | 'status' | 'sub
 
 type Result<T> = { key: string; data?: T; error?: string };
 
-function useResource<T>(path: `/api/${string}` | null, field: string, syncedId?: string) {
+function useResource<T>(path: `/api/${string}` | null, field: string, options?: { syncedId?: string; clearOnBlur?: boolean }) {
   const { owner, online } = useBillingSession();
+  const { syncedId, clearOnBlur } = options ?? {};
   const key = owner && path ? `${owner}:${path}` : null;
   const [result, setResult] = useState<Result<T>>();
   const [revision, setRevision] = useState(0);
@@ -43,8 +44,11 @@ function useResource<T>(path: `/api/${string}` | null, field: string, syncedId?:
         if (!controller.signal.aborted) setResult({ key, error: error.message });
       },
     );
-    return () => controller.abort();
-  }, [key, path, field, revision, owner, online, syncedId]));
+    return () => {
+      controller.abort();
+      if (clearOnBlur) setResult(undefined);
+    };
+  }, [key, path, field, revision, owner, online, syncedId, clearOnBlur]));
 
   const current = result?.key === key ? result : undefined;
   return {
@@ -74,11 +78,12 @@ function useCachedResource<K extends 'products' | 'customers' | 'profile'>(resou
 export const useProducts = () => useCachedResource('products');
 export const useCustomers = () => useCachedResource('customers');
 export const useShopTaxProfile = () => useCachedResource('profile');
+export const useShopUpiId = () => useResource<string | null>('/api/shop-payment-profile', 'upiId', { clearOnBlur: true });
 
 export function useInvoices() {
   const { owner } = useBillingSession();
   const { data } = useBillingSnapshot(owner);
-  const remote = useResource<InvoiceData[]>('/api/invoices', 'invoices', data.receipts[0]?.id);
+  const remote = useResource<InvoiceData[]>('/api/invoices', 'invoices', { syncedId: data.receipts[0]?.id });
   const invoices = useMemo(() => {
     const local = [...data.receipts, ...data.pending.map((bill) => bill.invoice)];
     if (!local.length) return remote.data;

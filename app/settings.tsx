@@ -10,8 +10,9 @@ import { api } from '@/lib/api';
 import { signOut, useSession } from '@/lib/auth';
 import { useBillingSession } from '@/lib/billing-session';
 import { gstinStateCode, gstStateName } from '@/lib/gst';
-import { useShopTaxProfile, type ShopTaxProfile } from '@/lib/merchant-data';
+import { useShopTaxProfile, useShopUpiId, type ShopTaxProfile } from '@/lib/merchant-data';
 import { allowBillingSignOut, saveCachedShopTaxProfile } from '@/lib/offline-billing';
+import { isUpiId } from '@/lib/upi';
 import { useCartStore } from '@/store/cartStore';
 import {
   ChevronRight,
@@ -121,6 +122,68 @@ function ShopGstSettings() {
   );
 }
 
+function ShopUpiForm({ owner, initialUpiId }: { owner: string; initialUpiId: string }) {
+  const [upiId, setUpiId] = useState(initialUpiId);
+  const [savedUpiId, setSavedUpiId] = useState(initialUpiId);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string>();
+  const normalized = upiId.trim();
+  const invalid = Boolean(normalized && !isUpiId(normalized));
+
+  async function save() {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const { upiId: value } = await api<{ upiId: string | null }>('/api/shop-payment-profile', {
+        method: 'PUT',
+        body: JSON.stringify({ upiId: normalized }),
+        headers: { 'X-BillMint-Owner': owner },
+      });
+      setUpiId(value ?? '');
+      setSavedUpiId(value ?? '');
+      setSaved(true);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not save your UPI ID.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <Input label="Shop UPI ID" accessibilityLabel="Shop UPI ID" placeholder="name@bank" value={upiId}
+        onChangeText={(value) => { setUpiId(value); setSaved(false); setError(undefined); }}
+        autoCapitalize="none" autoCorrect={false} editable={!saving}
+        error={invalid ? 'Enter a UPI ID like name@bank.' : error} />
+      <Text className="text-sm text-muted-foreground">
+        Add a payment QR code to your bills. Leave blank and save to remove it.
+      </Text>
+      <Button onPress={save} loading={saving} disabled={invalid || normalized === savedUpiId}>Save UPI ID</Button>
+      {saved && <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
+        {savedUpiId ? 'UPI ID saved.' : 'UPI ID removed.'}
+      </Text>}
+    </>
+  );
+}
+
+function ShopUpiSettings() {
+  const { owner, online } = useBillingSession();
+  const { data, error, refresh } = useShopUpiId();
+  return (
+    <View className="bg-card border border-border rounded-2xl p-4 gap-3">
+      {!online ? <Text className="text-sm text-muted-foreground">Reconnect to manage your UPI ID.</Text>
+        : error ? (
+          <>
+            <Text className="text-sm text-destructive">{error}</Text>
+            <Button onPress={refresh}>Retry</Button>
+          </>
+        ) : owner && data !== undefined ? <ShopUpiForm key={`${owner}:${data ?? ''}`} owner={owner} initialUpiId={data ?? ''} />
+          : <Text className="text-sm text-muted-foreground">Loading UPI details…</Text>}
+    </View>
+  );
+}
+
 function SettingsRow({
   icon: Icon,
   title,
@@ -224,6 +287,9 @@ export default function SettingsScreen() {
 
         <SectionTitle>Shop GST details</SectionTitle>
         <ShopGstSettings />
+
+        <SectionTitle>UPI payments</SectionTitle>
+        <ShopUpiSettings />
 
         <SectionTitle>Appearance</SectionTitle>
         <View className="bg-card border border-border rounded-2xl overflow-hidden">
