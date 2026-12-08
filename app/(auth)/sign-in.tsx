@@ -8,7 +8,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { signIn } from '@/lib/auth';
+import { signIn, useSession } from '@/lib/auth';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { User, Lock, Eye, EyeOff } from '@/components/ui/icons';
@@ -43,6 +43,7 @@ function PasswordInput({
 
 export default function SignInScreen() {
   const router = useRouter();
+  const { refetch } = useSession();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -59,9 +60,12 @@ export default function SignInScreen() {
       const result = await signIn.email({
         email: email.trim(),
         password,
+        fetchOptions: { disableSignal: true },
       });
       if (result.error) {
         setError(result.error.message ?? 'Sign in failed. Please try again.');
+      } else {
+        await refetch();
       }
     } catch (err: any) {
       setError(err?.message ?? 'Something went wrong. Please try again.');

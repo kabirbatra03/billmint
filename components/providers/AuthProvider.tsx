@@ -14,6 +14,7 @@ export function AuthProvider({ children }: { children: (signedIn: boolean) => Re
   const failureStatus = error && 'status' in error ? Number(error.status) : 0;
   const unavailable = Boolean(error && (!failureStatus || failureStatus >= 500));
   const fallback = useRef(false);
+  const navigatorMounted = useRef(false);
   const owner = session?.user.id ?? (unavailable || (isPending && fallback.current)
     ? cachedBillingSession()?.owner : undefined);
   const previousOwner = useRef(owner);
@@ -23,6 +24,7 @@ export function AuthProvider({ children }: { children: (signedIn: boolean) => Re
   useLayoutEffect(() => {
     if (!isPending) fallback.current = unavailable && Boolean(owner);
     if (isPending && !owner) return;
+    navigatorMounted.current = true;
     if (previousOwner.current === owner) return;
     useCartStore.getState().clearCart();
     previousOwner.current = owner;
@@ -65,7 +67,7 @@ export function AuthProvider({ children }: { children: (signedIn: boolean) => Re
     };
   }, [online, owner, pending]);
 
-  if (isPending && !owner) {
+  if (isPending && !owner && !navigatorMounted.current) {
     return (
       <View className="flex-1 items-center justify-center bg-background">
         <ActivityIndicator size="large" color={colors.light.primary} />
