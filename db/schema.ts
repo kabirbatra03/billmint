@@ -74,6 +74,13 @@ export const products = sqliteTable('products', {
     .default(sql`(unixepoch())`),
 }, (table) => [uniqueIndex('products_owner_sku_idx').on(table.ownerId, table.sku)]);
 
+export const productPhotos = sqliteTable('product_photos', {
+  productId: text('product_id').primaryKey()
+    .references(() => products.id, { onDelete: 'cascade' }),
+  jpeg: text('jpeg').notNull(),
+  fingerprint: text('fingerprint').notNull(),
+});
+
 export const productVariants = sqliteTable('product_variants', {
   id: text('id').primaryKey(),
   productId: text('product_id')

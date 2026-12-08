@@ -1,13 +1,16 @@
-import { useState } from 'react';
-import { useRouter, useLocalSearchParams } from 'expo-router';
-import { View, Text, Pressable } from 'react-native';
+import { useCallback, useState } from 'react';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { View, Text, Pressable, Image, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency } from '@/constants/catalog';
+import { api } from '@/lib/api';
+import { useBillingSession } from '@/lib/billing-session';
 import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/lib/catalog';
 import { useProduct } from '@/lib/merchant-data';
+import { photoUri } from '@/lib/product-vision';
 import { useCartStore } from '@/store/cartStore';
 
 export default function ProductDetailScreen() {
@@ -15,11 +18,27 @@ export default function ProductDetailScreen() {
   const { id, mode, variantId: initialVariantId } = useLocalSearchParams<{ id: string; mode?: string; variantId?: string }>();
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
+  const { owner, online } = useBillingSession();
 
   const { data, error, loading } = useProduct(id);
+  const productId = data?.id;
+  const [photo, setPhoto] = useState<{ key: string; jpeg: string | null }>();
+  const photoKey = owner && productId ? `${owner}:${productId}` : undefined;
+  const jpeg = photo?.key === photoKey ? photo?.jpeg : undefined;
   const [variantId, setVariantId] = useState(initialVariantId);
   const [quantity, setQuantity] = useState(1);
   const items = useCartStore((s) => s.items);
+
+  useFocusEffect(useCallback(() => {
+    if (!owner || !productId || !photoKey || !online) return;
+    const controller = new AbortController();
+    api<{ jpeg: string | null }>(`/api/products/${encodeURIComponent(productId)}/photo`, {
+      signal: controller.signal, headers: { 'X-BillMint-Owner': owner },
+    }).then(({ jpeg }) => {
+      if (!controller.signal.aborted) setPhoto({ key: photoKey, jpeg });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [owner, productId, photoKey, online]));
 
   if (!data) {
     return (
@@ -71,9 +90,18 @@ export default function ProductDetailScreen() {
 
       <View className="flex-1 px-4 pt-4">
         <View className="items-center mb-6">
-          <View className="w-40 h-40 bg-muted rounded-3xl items-center justify-center mb-4">
-            <Text className="text-7xl">{product.imageEmoji}</Text>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={jpeg ? 'Retake product photo' : 'Add product photo'}
+            onPress={() => router.push({ pathname: '/scan', params: { mode: 'product-photo', productId: product.id } })}
+            className="w-40 h-40 bg-muted rounded-3xl overflow-hidden items-center justify-center mb-4"
+          >
+            {jpeg ? <Image source={{ uri: photoUri(jpeg) }} style={StyleSheet.absoluteFill} />
+              : <Text className="text-7xl">{product.imageEmoji}</Text>}
+            <Text className="absolute bottom-2 rounded-full bg-card px-3 py-1 text-foreground">
+              {jpeg ? 'Retake photo' : 'Add photo'}
+            </Text>
+          </Pressable>
           <Text className="text-2xl font-bold text-foreground text-center">{product.name}</Text>
           <Text className="text-muted-foreground mt-1">{product.sku}</Text>
           <Text className="text-primary text-xl font-semibold mt-2">{formatCurrency(price)}</Text>
