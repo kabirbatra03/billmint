@@ -37,9 +37,10 @@ const suffixPrice = new RegExp(String.raw`(?:\bat\s+)?${currencyPrice}\s*(${pric
 const unlabelledCurrencyPrice = new RegExp(String.raw`(?:\bat\s+)?${currencyPrice}`, 'i');
 const spokenSizes: Record<string, string> = {
   'extra small': 'XS', small: 'S', medium: 'M', large: 'L', 'extra large': 'XL',
-  'double extra large': 'XXL', 'triple extra large': 'XXXL',
+  'x large': 'XL', 'double extra large': 'XXL', 'xx large': 'XXL', 'triple extra large': 'XXXL',
 };
-const size = String.raw`(?:${Object.keys(spokenSizes).join('|')}|XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|free\s+size)\b`;
+const spokenSize = Object.keys(spokenSizes).map((label) => label.replaceAll(' ', String.raw`[-\s]+`)).join('|');
+const size = String.raw`(?:${spokenSize}|XXXS|XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|free\s+size)\b`;
 const sizeEntry = String.raw`${size}(?:\s*[:=]\s*(\d+)\b)?`;
 const entryVerb = String.raw`(?:(?:(?:i(?:'ve|’ve|\s+have)?|we(?:'ve|’ve|\s+have)?)\s+)?(?:just\s+)?(?:purchased|bought|got|received|added|restocked)|add|restock)`;
 const quantityLabel = String.raw`qty|quantity|stock`;
@@ -166,7 +167,7 @@ export function parseInventoryDescription(input: string): InventoryDescription |
   take(/\b(?:in\s+)?all\s+sizes\b/i);
   const sizes = new Map<string, number | undefined>();
   for (const match of sizeText?.matchAll(new RegExp(String.raw`(${size})(?:\s*[:=]\s*(\d+)\b)?`, 'gi')) ?? []) {
-    const label = match[1].toLowerCase().replace(/\s+/g, ' ');
+    const label = match[1].toLowerCase().replace(/[-\s]+/g, ' ');
     const name = spokenSizes[label] ?? label.toUpperCase();
     const quantity = stockValue(match[2]);
     if (!sizes.has(name) || quantity !== undefined) sizes.set(name, quantity);

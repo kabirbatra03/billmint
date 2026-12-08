@@ -57,6 +57,15 @@ test('keeps SKU tokens intact while normalizing spoken fields', () => {
   assert.equal(draft?.sellingPrice, 99);
 });
 
+test('parses hyphenated and multiword size names', () => {
+  const short = parseInventoryDescription('five shirts size large and extra-large');
+  assert.deepEqual(short?.sizes.map(({ name }) => name), ['L', 'XL']);
+  const draft = parseInventoryDescription('I just purchased five shirts sizes extra small, extra large, x-large, double extra large and xx-large');
+  assert.equal(draft?.name, 'shirts');
+  assert.equal(draft?.quantity, 5);
+  assert.deepEqual(draft?.sizes.map(({ name }) => name), ['XS', 'XL', 'XXL']);
+});
+
 test('retains per-size stock and words within a typed name', () => {
   const draft = parseInventoryDescription('Add One-Shoulder Kurtis, sizes L and XL, 25 pieces each, cost ₹1,200.');
   assert.equal(draft?.name, 'One-Shoulder Kurtis');
