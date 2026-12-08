@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { invoiceDocument } from './invoice-document';
 import type { InvoiceData } from './merchant-data';
-import { isUpiId, upiPaymentUri } from './upi';
+import { invoiceUpiPaymentUri, isUpiId, upiPaymentUri } from './upi';
 import { upiQrSvg } from './upi-qr';
 
 test('accepts UPI ID punctuation but rejects missing handles, spaces and extra separators', () => {
@@ -23,6 +23,19 @@ test('omits payment URIs without a usable payee or positive payable amount', () 
   for (const id of [undefined, null, '', 'bad-id']) assert.equal(upiPaymentUri(id, 'Shop', 1, 'INV-1'), null);
   for (const amount of [0, 0.001, -1, NaN, Infinity]) {
     assert.equal(upiPaymentUri('test.shop@bank', 'Shop', amount, 'INV-1'), null);
+  }
+});
+
+test('invoice QR uses the total for paid checkout, the balance for credit, and no QR after repayment', () => {
+  const invoice = { invoiceNumber: 'INV-1', total: 100, balanceDue: 0, metadata: null };
+  assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', invoice) ?? '', /&am=100\.00&/);
+  const paidAtCheckout = { ...invoice, metadata: { paidAtCheckout: 100 } };
+  assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', paidAtCheckout) ?? '', /&am=100\.00&/);
+  for (const initialPayment of [0, 40]) {
+    const udhaar = { ...invoice, metadata: { paidAtCheckout: initialPayment } };
+    const outstanding = { ...udhaar, balanceDue: 27.25 };
+    assert.match(invoiceUpiPaymentUri('shop@bank', 'Shop', outstanding) ?? '', /&am=27\.25&/);
+    assert.equal(invoiceUpiPaymentUri('shop@bank', 'Shop', udhaar), null);
   }
 });
 

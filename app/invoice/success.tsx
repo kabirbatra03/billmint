@@ -14,7 +14,7 @@ import { useSession } from '@/lib/auth';
 import { useBillingSession } from '@/lib/billing-session';
 import { invoiceGstRows } from '@/lib/gst';
 import { useInvoice, useShopUpiId } from '@/lib/merchant-data';
-import { upiPaymentUri } from '@/lib/upi';
+import { invoiceUpiPaymentUri } from '@/lib/upi';
 import { upiQrSvg } from '@/lib/upi-qr';
 
 export default function InvoiceSuccessScreen() {
@@ -25,8 +25,8 @@ export default function InvoiceSuccessScreen() {
   const { data: session } = useSession();
   const { data: upiId, loading: loadingUpiId, error: upiError, refresh: refreshUpiId } = useShopUpiId();
   const issuer = session?.user.id === owner ? session?.user.name : undefined;
-  const paymentUri = online && invoice && !invoice.pendingSync
-    ? upiPaymentUri(upiId, issuer, invoice.total, invoice.invoiceNumber) : null;
+  const paymentUri = online && invoice && !invoice.pendingSync && !loading && !error
+    ? invoiceUpiPaymentUri(upiId, issuer, invoice) : null;
   const paymentQr = useMemo(() => upiQrSvg(paymentUri), [paymentUri]);
 
   function handleBackHome() {
@@ -94,6 +94,18 @@ export default function InvoiceSuccessScreen() {
                 <Text className="text-foreground font-bold">Total</Text>
                 <Text className="text-primary text-xl font-bold">{formatCurrency(invoice.total)}</Text>
               </View>
+              {Boolean(invoice.balanceDue) && (
+                <>
+                  <View className="flex-row justify-between">
+                    <Text className="text-muted-foreground">Paid</Text>
+                    <Text className="text-foreground">{formatCurrency(invoice.paidAmount ?? 0)}</Text>
+                  </View>
+                  <View className="flex-row justify-between">
+                    <Text className="font-semibold text-foreground">Udhaar balance due</Text>
+                    <Text className="font-semibold text-primary">{formatCurrency(invoice.balanceDue ?? 0)}</Text>
+                  </View>
+                </>
+              )}
             </Card>
             {paymentQr && (
               <Card className="items-center gap-2">

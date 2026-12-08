@@ -2,6 +2,7 @@ import type { CatalogProduct, CustomerData, InvoiceData, ShopTaxProfile } from '
 import type { CartItem } from '@/store/cartStore';
 import { variantStock } from '@/lib/catalog';
 import { invoiceTotals } from '@/lib/money';
+import { checkoutPayment } from '@/lib/udhaar';
 
 type CheckoutLine = { quantity: number; unitPrice: number; taxRate: number } & (
   { productId: string; productVariantId: string } | { description: string }
@@ -17,6 +18,7 @@ export type PendingBill = {
     items: CheckoutLine[];
     discountPercent: number;
     placeOfSupply?: string;
+    paidAmount?: number;
   };
 };
 
@@ -39,11 +41,14 @@ export function makePendingBill(
   discountPercent: number,
   placeOfSupply: string | undefined,
   shop: ShopTaxProfile | null | undefined,
+  paidAmount?: number,
 ): PendingBill {
   const { subtotal, taxAmount, discountAmount, total } = invoiceTotals(items, discountPercent);
   if (![subtotal, taxAmount, total].every((amount) => Number.isSafeInteger(Math.round(amount * 100)))) {
     throw new Error('Invoice amounts are too large.');
   }
+  const payment = checkoutPayment(total, paidAmount, Boolean(customer));
+  if ('error' in payment) throw new Error(payment.error);
 
   const descriptions = items.map((item) => item.productId === undefined && item.description
     ? `${item.name} — ${item.description}` : item.name);
@@ -51,7 +56,9 @@ export function makePendingBill(
     ...(shop === undefined && { shopProfileUnavailable: true }),
     invoice: {
       id, invoiceNumber: `OFF-${id.slice('local-'.length).toUpperCase()}`, status: 'unsent', pendingSync: true,
-      issueDate: savedAt, customer, subtotal, taxAmount, total, metadata: { discountPercent, discountAmount },
+      issueDate: savedAt, customer, subtotal, taxAmount, total,
+      metadata: { discountPercent, discountAmount, paidAtCheckout: payment.paidAmount },
+      ...payment,
       shopGstin: shop?.gstin ?? null, shopStateCode: shop?.stateCode ?? null,
       placeOfSupply: placeOfSupply ?? shop?.stateCode ?? null,
       items: items.map((item, index) => ({
@@ -61,6 +68,7 @@ export function makePendingBill(
     },
     checkout: {
       clientId: id, savedAt, customerId: customer?.id ?? null, discountPercent,
+      ...(paidAmount !== undefined && { paidAmount }),
       placeOfSupply: placeOfSupply ?? shop?.stateCode,
       items: items.map((item, index) => ({
         quantity: item.quantity, unitPrice: item.unitPrice, taxRate: item.taxRate ?? 0,

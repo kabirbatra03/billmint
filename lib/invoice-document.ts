@@ -77,6 +77,8 @@ export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined
     ${invoiceGstRows(invoice).map(([label, amount]) =>
       `<tr><th>${label}</th><td class="numeric">${formatCurrency(amount)}</td></tr>`).join('')}
     <tr class="total"><th>Total</th><td class="numeric">${formatCurrency(invoice.total)}</td></tr>
+    ${invoice.balanceDue ? `<tr><th>Paid</th><td class="numeric">${formatCurrency(invoice.paidAmount ?? 0)}</td></tr>
+    <tr><th>Balance due</th><td class="numeric">${formatCurrency(invoice.balanceDue)}</td></tr>` : ''}
   </table>
   ${paymentQr ? `<section class="upi-payment">
     <p><strong>Scan to pay with UPI</strong></p>

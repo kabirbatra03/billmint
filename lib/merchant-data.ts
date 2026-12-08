@@ -5,6 +5,7 @@ import { useBillingSession } from '@/lib/billing-session';
 import { refreshBillingResource, useBillingSnapshot } from '@/lib/offline-billing';
 import { availableProducts, type BillingData } from '@/lib/offline-billing-model';
 import type { SalesPeriod, SalesReport } from '@/lib/sales-reports';
+import type { UdhaarLedger, UdhaarSummary } from '@/lib/udhaar';
 import type { Customer, Invoice, InvoiceItem, Product, ProductVariant } from '@/db/schema';
 
 type ProductData = Pick<Product, 'id' | 'name' | 'sku' | 'description' | 'metadata'>;
@@ -17,6 +18,8 @@ export type InvoiceData = Pick<Invoice, 'id' | 'invoiceNumber' | 'status' | 'sub
   issueDate: string;
   pendingSync?: boolean;
   pendingSyncError?: string;
+  paidAmount?: number;
+  balanceDue?: number;
   customer: CustomerData | null;
   items: Pick<InvoiceItem, 'id' | 'description' | 'quantity' | 'unitPrice' | 'total' | 'metadata'>[];
 };
@@ -30,6 +33,10 @@ function useResource<T>(path: `/api/${string}` | null, field: string, options?: 
   const [result, setResult] = useState<Result<T>>();
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
+  const reload = useCallback(() => {
+    setResult(undefined);
+    refresh();
+  }, [refresh]);
 
   useFocusEffect(useCallback(() => {
     if (!key || !path || !online || !owner) return;
@@ -56,6 +63,7 @@ function useResource<T>(path: `/api/${string}` | null, field: string, options?: 
     error: current?.error,
     loading: Boolean(key && !current && online),
     refresh,
+    reload,
   };
 }
 
@@ -73,6 +81,20 @@ function useCachedResource<K extends 'products' | 'customers' | 'profile'>(resou
     loading: Boolean(owner && data[resource] === undefined && !error),
     refresh,
   };
+}
+
+export function useUdhaarCustomers() {
+  const { owner } = useBillingSession();
+  const { data } = useBillingSnapshot(owner);
+  const pendingCount = data.pending.filter(({ invoice }) => (invoice.balanceDue ?? 0) > 0).length;
+  const remote = useResource<UdhaarSummary[]>('/api/udhaar', 'customers', { syncedId: data.receipts[0]?.id });
+  return { ...remote, pendingCount };
+}
+
+export function useUdhaarLedger(id: string | undefined) {
+  const { owner } = useBillingSession();
+  const { data } = useBillingSnapshot(owner);
+  return useResource<UdhaarLedger>(id ? `/api/udhaar/${encodeURIComponent(id)}` : null, 'ledger', { syncedId: data.receipts[0]?.id });
 }
 
 export const useProducts = () => useCachedResource('products');
