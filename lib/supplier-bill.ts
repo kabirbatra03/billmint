@@ -1,3 +1,5 @@
+import { roundMoney } from './money';
+
 export type BillTextFragment = { text: string; x: number; y: number; height: number };
 export type SupplierBillItem = { name: string; quantity: number; unitCost: number };
 export const MAX_SUPPLIER_BILL_ROWS = 100;
@@ -26,7 +28,8 @@ const description = /\b(?:item\s*(?:name|description)|product\s*(?:name|descript
 const headers = /\b(HSN(?:\s*\/\s*SAC)?|SAC|QTY|QUANTITY|UOM|UNIT\s+PRICE|UNIT\s+COST|RATE|PRICE|UNIT|DISC(?:OUNT)?|TAXABLE(?:\s+VALUE)?|[CSI]?GST(?:\s*%)?|TAX\s*%|(?:NET|TOTAL)\s+AMOUNT|AMOUNT|TOTAL|VALUE)(?!\w)/gi;
 const footer = /^(?:sub[\s-]*total|grand\s+total|total\b|round\s*off|(?:net|balance)\s+(?:amount|payable|due)|tax\s+(?:summary|amount)|amount\s+in\s+words|terms\b)/i;
 const nonItem = /^(?:tax invoice|invoice\b|bill\s*(?:to|no\b)|ship\s+to|gstin\b|[CSI]?GST\b|phone\b|date\b|[-=]+$)/i;
-const units = '(?:PCS?|NOS?|EA|UNITS?|BOX(?:ES)?|PKTS?|PACKS?|KGS?|GMS?|LTRS?|BOTTLES?|BAGS?|CTNS?|DOZ|SETS?)';
+const dozens = /^(?:doz|dozens?)\.?$/i;
+const units = '(?:PCS?|NOS?|EA|UNITS?|BOX(?:ES)?|PKTS?|PACKS?|KGS?|GMS?|LTRS?|BOTTLES?|BAGS?|CTNS?|DOZ(?:ENS?)?\\.?|SETS?)';
 const unitToken = new RegExp(`^${units}$`, 'i');
 const attachedUnit = new RegExp(`(\\d)${units}$`, 'i');
 const amountToken = /^(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?%?$/i;
@@ -63,23 +66,27 @@ function tokensForRow(line: string) {
 }
 
 function takeQuantity(tokens: string[]) {
-  if (unitToken.test(tokens.at(-1) ?? '')) tokens.pop();
-  return (tokens.pop() ?? '').replace(attachedUnit, '$1');
+  const unit = unitToken.test(tokens.at(-1) ?? '') ? tokens.pop() : undefined;
+  const raw = tokens.pop() ?? '';
+  const value = raw.replace(attachedUnit, '$1');
+  return { value, unit: unit ?? raw.slice(value.length) };
 }
 
 function parseRow(line: string, header: ReturnType<typeof findHeader>): SupplierBillItem | null {
   const tokens = tokensForRow(line);
   let quantity: number | null;
   let unitCost: number | null;
+  let perDozen = false;
   if (header) {
     const values = header.columns.map(() => '');
     for (let i = header.columns.length - 1; i >= 0; i--) {
       const field = header.columns[i];
       if (/^(?:UNIT|UOM)$/.test(field)) {
-        if (unitToken.test(tokens.at(-1) ?? '')) tokens.pop();
+        if (unitToken.test(tokens.at(-1) ?? '')) perDozen ||= dozens.test(tokens.pop()!);
         continue;
       }
-      const value = i === header.qty ? takeQuantity(tokens) : tokens.pop() ?? '';
+      const { value, unit } = i === header.qty ? takeQuantity(tokens) : { value: tokens.pop() ?? '', unit: '' };
+      perDozen ||= dozens.test(unit);
       if (parseNumber(value) === null) return null;
       values[i] = value;
     }
@@ -89,10 +96,16 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
   } else {
     const amount = parseNumber(tokens.pop() ?? '');
     unitCost = parseNumber(tokens.pop() ?? '');
-    quantity = parseNumber(takeQuantity(tokens));
+    const { value, unit } = takeQuantity(tokens);
+    quantity = parseNumber(value);
+    perDozen = dozens.test(unit);
     if (amount === null || quantity === null || unitCost === null ||
       Math.abs(amount - quantity * unitCost) > 0.011) return null;
     if (/^\d+[.)]$/.test(tokens[0] ?? '')) tokens.shift();
+  }
+  if (perDozen && quantity !== null && unitCost !== null) {
+    quantity *= 12;
+    unitCost = roundMoney(unitCost / 12);
   }
   const name = tokens.join(' ');
   return /\p{L}/u.test(name) && quantity !== null && Number.isSafeInteger(quantity) && quantity > 0 && unitCost !== null

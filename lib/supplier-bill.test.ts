@@ -38,6 +38,18 @@ test('counts Tax % and Total Amount as one column each', () => {
   ]);
 });
 
+test('converts dozens to pieces and retains a two-decimal per-piece cost', () => {
+  assert.deepEqual(parseSupplierBill('Description Qty UOM Rate Amount\nSoap 2 DOZ 240 480'), [
+    { name: 'Soap', quantity: 24, unitCost: 20 },
+  ]);
+  assert.deepEqual(parseSupplierBill('Description Qty Rate\nPencils 1.5dozen 100'), [
+    { name: 'Pencils', quantity: 18, unitCost: 8.33 },
+  ]);
+  assert.deepEqual(parseSupplierBill('Pencils 2 DOZ 120 240'), [
+    { name: 'Pencils', quantity: 24, unitCost: 10 },
+  ]);
+});
+
 test('reads rows when OCR confuses a zero with O or splits a decimal', () => {
   assert.deepEqual(parseSupplierBill([
     'No. Description HSN Qty Rate GST % Amount',
