@@ -112,10 +112,9 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
     const view = camera.current;
     void run(async (signal) => {
       const picture = await view.takePictureAsync({ quality: 0.65 });
-      if (signal.aborted) return;
       if (!picture) throw new Error('Could not take a photo. Try again.');
-      const captured = await captureProductPhoto(picture);
-      if (signal.aborted) return;
+      const captured = await captureProductPhoto(picture, signal);
+      if (!captured || signal.aborted) return;
       setPhoto(captured);
       if (!attach) await findMatches(captured, signal);
     });
