@@ -31,8 +31,14 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "BillMint uses the camera to photograph products and scan barcodes.",
+          "cameraPermission": "BillMint uses the camera to photograph products and supplier bills and scan barcodes.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BillMint uses photos you select to read supplier bills on your device."
         }
       ],
       "expo-sqlite",

@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["SupplierBillOcrModule"] },
+  "android": { "modules": ["expo.modules.supplierbillocr.SupplierBillOcrModule"] }
+}

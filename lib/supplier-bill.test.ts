@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { billTextFromFragments, parseSupplierBill } from './supplier-bill';
+
+test('reads GST invoice rows and ignores metadata, taxes and totals', () => {
+  assert.deepEqual(parseSupplierBill(`
+    Krishna Wholesale Traders 2 3 6
+    GSTIN: 27ABCDE1234F1Z5
+    Sr. No. | Description of Goods | HSN | Qty | Rate | GST % | Amount
+    1 | Basmati Rice 5 kg | 100630 | 12 PCS | ₹ 1,200.50 | 5% | 15,126.30
+    2 | Groundnut Oil 1L | 1508 | 6 | Rs. 140.00 | 5% | 882.00
+    Sub Total 2 3 6 18 500.00
+  `), [
+    { name: 'Basmati Rice 5 kg', quantity: 12, unitCost: 1200.5 },
+    { name: 'Groundnut Oil 1L', quantity: 6, unitCost: 140 },
+  ]);
+});
+
+test('reads simple bills with and without column labels', () => {
+  assert.deepEqual(parseSupplierBill('Item Quantity UOM Unit Price\n3 Roses Tea 10 NOS 76.20'), [
+    { name: '3 Roses Tea', quantity: 10, unitCost: 76.2 },
+  ]);
+  assert.deepEqual(parseSupplierBill('1. Wheat Flour 5kg 3pcs 800.00 2,400.00\nBad Row 5 9 70\nTotal 2,400.00'), [
+    { name: 'Wheat Flour 5kg', quantity: 3, unitCost: 800 },
+  ]);
+});
+
+test('does not round fractional stock or guess missing table fields', () => {
+  assert.deepEqual(parseSupplierBill('Description HSN Qty Rate Amount\nFlour 1001 1.5 80.00 120.00\nOil 1508 2 120.00\nGrand Total 900'), []);
+});
+
+test('reads rows when OCR confuses a zero with O or splits a decimal', () => {
+  assert.deepEqual(parseSupplierBill([
+    'No. Description HSN Qty Rate GST % Amount',
+    '1 Basmati Rice 5kg 100630 12 480.00 5% 5760.O0',
+    '2 SunflOwer Oil 1L 151219 8 129. 00 5% 1032. 00',
+  ].join('\n')), [
+    { name: 'Basmati Rice 5kg', quantity: 12, unitCost: 480 },
+    { name: 'SunflOwer Oil 1L', quantity: 8, unitCost: 129 },
+  ]);
+});
+
+test('joins fragmented OCR columns by vertical position and reads left to right', () => {
+  const text = billTextFromFragments([
+    { text: '6 70 420', x: 200, y: 42, height: 10 },
+    { text: 'Qty Rate Amount', x: 200, y: 10, height: 12 },
+    { text: 'Item', x: 5, y: 11, height: 11 },
+    { text: 'Masala Chai', x: 5, y: 40, height: 12 },
+  ]);
+  assert.equal(text, 'Item Qty Rate Amount\nMasala Chai 6 70 420');
+  assert.deepEqual(parseSupplierBill(text), [{ name: 'Masala Chai', quantity: 6, unitCost: 70 }]);
+});

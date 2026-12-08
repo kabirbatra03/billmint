@@ -1,0 +1,122 @@
+export type BillTextFragment = { text: string; x: number; y: number; height: number };
+export type SupplierBillItem = { name: string; quantity: number; unitCost: number };
+export const MAX_SUPPLIER_BILL_ROWS = 100;
+
+export function supplierBillNameKey(name: string) {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function billTextFromFragments(fragments: BillTextFragment[]): string {
+  const lines: { anchor: BillTextFragment; parts: BillTextFragment[] }[] = [];
+  for (const fragment of [...fragments].sort((a, b) => a.y + a.height / 2 - b.y - b.height / 2)) {
+    const line = lines.at(-1);
+    const anchor = line?.anchor;
+    if (anchor &&
+      Math.abs(fragment.y + fragment.height / 2 - anchor.y - anchor.height / 2) <=
+        Math.min(fragment.height, anchor.height) * 0.55) {
+      line.parts.push(fragment);
+    } else {
+      lines.push({ anchor: fragment, parts: [fragment] });
+    }
+  }
+  return lines.map(({ parts }) => parts.sort((a, b) => a.x - b.x).map(({ text }) => text).join(' ')).join('\n');
+}
+
+const description = /\b(?:item\s*(?:name|description)|product\s*(?:name|description)|description(?:\s+of\s+goods)?|particulars|product|item)\b/i;
+const headers = /\b(HSN(?:\s*\/\s*SAC)?|SAC|QTY|QUANTITY|UOM|UNIT\s+PRICE|UNIT\s+COST|RATE|PRICE|UNIT|DISC(?:OUNT)?|TAXABLE(?:\s+VALUE)?|[CSI]?GST(?:\s*%)?|NET\s+AMOUNT|AMOUNT|TOTAL|VALUE)\b/gi;
+const footer = /^(?:sub[\s-]*total|grand\s+total|total\b|round\s*off|(?:net|balance)\s+(?:amount|payable|due)|tax\s+(?:summary|amount)|amount\s+in\s+words|terms\b)/i;
+const nonItem = /^(?:tax invoice|invoice\b|bill\s*(?:to|no\b)|ship\s+to|gstin\b|[CSI]?GST\b|phone\b|date\b|[-=]+$)/i;
+const units = '(?:PCS?|NOS?|EA|UNITS?|BOX(?:ES)?|PKTS?|PACKS?|KGS?|GMS?|LTRS?|BOTTLES?|BAGS?|CTNS?|DOZ|SETS?)';
+const unitToken = new RegExp(`^${units}$`, 'i');
+const attachedUnit = new RegExp(`(\\d)${units}$`, 'i');
+const amountToken = /^(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d+)(?:\.(\d{1,2}))?%?$/i;
+
+function parseNumber(token: string) {
+  if (!/\d/.test(token)) return null;
+  const match = token.replace(/[oO]/g, '0').match(amountToken);
+  if (!match) return null;
+  const value = Number(match[1].replace(/,/g, '') + (match[2] ? '.' + match[2] : ''));
+  return Number.isFinite(value) ? value : null;
+}
+
+function findHeader(line: string) {
+  const label = description.exec(line);
+  if (!label) return null;
+  const columns = [...line.slice(label.index + label[0].length).matchAll(headers)]
+    .map(([field]) => field.toUpperCase());
+  const qty = columns.findIndex((field) => field === 'QTY' || field === 'QUANTITY');
+  const cost = columns.findIndex((field) => /^(?:UNIT\s+(?:PRICE|COST)|RATE|PRICE)$/.test(field));
+  if (qty < 0 || cost <= qty) return null;
+  return {
+    qty,
+    cost,
+    columns,
+    serial: /(?:\b(?:s\.?\s*(?:no|n)|sr\.?|sl\.?|no\.?)\s*\.?|#)\s*$/i.test(line.slice(0, label.index)),
+  };
+}
+
+function tokensForRow(line: string) {
+  return line.replace(/(?:₹|\b(?:rs\.?|inr))\s+(?=\d)/gi, (prefix) => prefix.trim())
+    .replace(/(\d)\s*\.\s+(?=[\doO])/g, '$1.')
+    .replace(/(\d)\s+%/g, '$1%')
+    .trim().split(/\s+/);
+}
+
+function takeQuantity(tokens: string[]) {
+  if (unitToken.test(tokens.at(-1) ?? '')) tokens.pop();
+  return (tokens.pop() ?? '').replace(attachedUnit, '$1');
+}
+
+function parseRow(line: string, header: ReturnType<typeof findHeader>): SupplierBillItem | null {
+  const tokens = tokensForRow(line);
+  let quantity: number | null;
+  let unitCost: number | null;
+  if (header) {
+    const values = header.columns.map(() => '');
+    for (let i = header.columns.length - 1; i >= 0; i--) {
+      const field = header.columns[i];
+      if (/^(?:UNIT|UOM)$/.test(field)) {
+        if (unitToken.test(tokens.at(-1) ?? '')) tokens.pop();
+        continue;
+      }
+      const value = i === header.qty ? takeQuantity(tokens) : tokens.pop() ?? '';
+      if (parseNumber(value) === null) return null;
+      values[i] = value;
+    }
+    quantity = parseNumber(values[header.qty]);
+    unitCost = parseNumber(values[header.cost]);
+    if (header.serial && /^\d+[.)]?$/.test(tokens[0] ?? '')) tokens.shift();
+  } else {
+    const amount = parseNumber(tokens.pop() ?? '');
+    unitCost = parseNumber(tokens.pop() ?? '');
+    quantity = parseNumber(takeQuantity(tokens));
+    if (amount === null || quantity === null || unitCost === null ||
+      Math.abs(amount - quantity * unitCost) > 0.011) return null;
+    if (/^\d+[.)]$/.test(tokens[0] ?? '')) tokens.shift();
+  }
+  const name = tokens.join(' ');
+  return /\p{L}/u.test(name) && quantity !== null && Number.isSafeInteger(quantity) && quantity > 0 && unitCost !== null
+    ? { name, quantity, unitCost } : null;
+}
+
+export function parseSupplierBill(text: string): SupplierBillItem[] {
+  const lines = text.split(/\r?\n/).map((line) => line.replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const firstHeader = lines.findIndex(findHeader);
+  let header: ReturnType<typeof findHeader> = null;
+  const rows: SupplierBillItem[] = [];
+  for (const line of lines.slice(Math.max(firstHeader, 0))) {
+    const nextHeader = findHeader(line);
+    if (nextHeader) {
+      header = nextHeader;
+      continue;
+    }
+    if (footer.test(line)) {
+      if (header || rows.length) break;
+      continue;
+    }
+    if (nonItem.test(line)) continue;
+    const row = parseRow(line, header);
+    if (row) rows.push(row);
+  }
+  return rows;
+}

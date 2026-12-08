@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.supplierbillocr'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.supplierbillocr'
+  defaultConfig {
+    versionCode 1
+    versionName version
+  }
+}
+
+dependencies {
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}
