@@ -56,6 +56,7 @@ export default function RootLayout() {
                 name="inventory/edit"
                 options={{ presentation: 'modal', headerShown: false }}
               />
+              <Stack.Screen name="inventory/supplier-bill" options={{ presentation: 'modal' }} />
               <Stack.Screen
                 name="customer/select"
                 options={{ presentation: 'modal', headerShown: false }}

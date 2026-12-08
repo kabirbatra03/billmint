@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
+import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Search, Plus, Warning, ChevronRight } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
@@ -95,6 +96,10 @@ export default function StockScreen() {
             <Plus size={24} color="#fff" />
           </Pressable>
         </View>
+
+        <Button variant="outline" onPress={() => router.push('/inventory/supplier-bill')}>
+          Scan supplier bill
+        </Button>
 
         {/* Summary Pills */}
         <View className="flex-row gap-3">
