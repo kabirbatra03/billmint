@@ -29,6 +29,15 @@ test('does not round fractional stock or guess missing table fields', () => {
   assert.deepEqual(parseSupplierBill('Description HSN Qty Rate Amount\nFlour 1001 1.5 80.00 120.00\nOil 1508 2 120.00\nGrand Total 900'), []);
 });
 
+test('counts Tax % and Total Amount as one column each', () => {
+  assert.deepEqual(parseSupplierBill('Description Qty Rate Tax % Amount\nSoap 2 50 5% 105'), [
+    { name: 'Soap', quantity: 2, unitCost: 50 },
+  ]);
+  assert.deepEqual(parseSupplierBill('Description Qty Rate Total Amount\nSoap 2 50 100'), [
+    { name: 'Soap', quantity: 2, unitCost: 50 },
+  ]);
+});
+
 test('reads rows when OCR confuses a zero with O or splits a decimal', () => {
   assert.deepEqual(parseSupplierBill([
     'No. Description HSN Qty Rate GST % Amount',

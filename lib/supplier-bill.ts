@@ -23,7 +23,7 @@ export function billTextFromFragments(fragments: BillTextFragment[]): string {
 }
 
 const description = /\b(?:item\s*(?:name|description)|product\s*(?:name|description)|description(?:\s+of\s+goods)?|particulars|product|item)\b/i;
-const headers = /\b(HSN(?:\s*\/\s*SAC)?|SAC|QTY|QUANTITY|UOM|UNIT\s+PRICE|UNIT\s+COST|RATE|PRICE|UNIT|DISC(?:OUNT)?|TAXABLE(?:\s+VALUE)?|[CSI]?GST(?:\s*%)?|NET\s+AMOUNT|AMOUNT|TOTAL|VALUE)\b/gi;
+const headers = /\b(HSN(?:\s*\/\s*SAC)?|SAC|QTY|QUANTITY|UOM|UNIT\s+PRICE|UNIT\s+COST|RATE|PRICE|UNIT|DISC(?:OUNT)?|TAXABLE(?:\s+VALUE)?|[CSI]?GST(?:\s*%)?|TAX\s*%|(?:NET|TOTAL)\s+AMOUNT|AMOUNT|TOTAL|VALUE)(?!\w)/gi;
 const footer = /^(?:sub[\s-]*total|grand\s+total|total\b|round\s*off|(?:net|balance)\s+(?:amount|payable|due)|tax\s+(?:summary|amount)|amount\s+in\s+words|terms\b)/i;
 const nonItem = /^(?:tax invoice|invoice\b|bill\s*(?:to|no\b)|ship\s+to|gstin\b|[CSI]?GST\b|phone\b|date\b|[-=]+$)/i;
 const units = '(?:PCS?|NOS?|EA|UNITS?|BOX(?:ES)?|PKTS?|PACKS?|KGS?|GMS?|LTRS?|BOTTLES?|BAGS?|CTNS?|DOZ|SETS?)';
