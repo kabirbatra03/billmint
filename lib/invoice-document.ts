@@ -10,7 +10,7 @@ function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => entities[character]);
 }
 
-export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined) {
+export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined, paymentQr: string | null) {
   const number = escapeHtml(invoice.invoiceNumber);
   const date = new Date(invoice.issueDate).toLocaleDateString('en-IN', {
     day: 'numeric', month: 'short', year: 'numeric',
@@ -47,10 +47,12 @@ export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 8px 5px; text-align: left; border-bottom: 1px solid #cbd5e1; }
     thead { display: table-header-group; }
-    tr, .totals { break-inside: avoid; }
+    tr, .totals${paymentQr ? ', .upi-payment' : ''} { break-inside: avoid; }
     .numeric { text-align: right; white-space: nowrap; }
     .totals { width: 48%; min-width: 200px; margin: 18px 0 0 auto; }
     .total { font-size: 17px; font-weight: bold; }
+    ${paymentQr ? `.upi-payment { margin: 18px 0 0; text-align: right; }
+    .upi-payment svg { display: inline-block; width: 48mm; height: 48mm; }` : ''}
   </style>
 </head>
 <body>
@@ -76,6 +78,10 @@ export function invoiceDocument(invoice: InvoiceData, issuer: string | undefined
       `<tr><th>${label}</th><td class="numeric">${formatCurrency(amount)}</td></tr>`).join('')}
     <tr class="total"><th>Total</th><td class="numeric">${formatCurrency(invoice.total)}</td></tr>
   </table>
+  ${paymentQr ? `<section class="upi-payment">
+    <p><strong>Scan to pay with UPI</strong></p>
+    <div role="img" aria-label="UPI payment QR code">${paymentQr}</div>
+  </section>` : ''}
 </body>
 </html>`;
 }

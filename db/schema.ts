@@ -121,6 +121,11 @@ export const shopTaxProfiles = sqliteTable('shop_tax_profiles', {
   stateCode: text('state_code').notNull(),
 });
 
+export const shopPaymentProfiles = sqliteTable('shop_payment_profiles', {
+  ownerId: text('owner_id').primaryKey().notNull().references(() => user.id, { onDelete: 'cascade' }),
+  upiId: text('upi_id').notNull(),
+});
+
 export const invoices = sqliteTable('invoices', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull(), // BetterAuth user id
