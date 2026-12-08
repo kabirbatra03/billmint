@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable, TextInput, ScrollView } from 'react-native';
+import { View, Text, Pressable, TextInput, ScrollView, Image, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
@@ -12,8 +12,11 @@ import { colors } from '@/constants/colors';
 import { categories, formatCurrency, type Category } from '@/constants/catalog';
 import { api } from '@/lib/api';
 import { barcodeMatches } from '@/lib/barcode';
+import { useBillingSession } from '@/lib/billing-session';
 import { parseInventoryDescription, type InventoryDescription } from '@/lib/inventory-description';
 import { useProducts } from '@/lib/merchant-data';
+import { takeProductPhotoDraft } from '@/lib/product-photo-draft';
+import { photoUri, type ProductPhoto } from '@/lib/product-vision';
 
 type TabMode = 'AI' | 'Form';
 type ProductType = 'Free Size / Single' | 'Has Sizes' | 'Has Colours' | 'Custom Variants';
@@ -129,9 +132,10 @@ function DescriptionPreview({ draft }: { draft: InventoryDescription }) {
 
 export default function AddItemScreen() {
   const router = useRouter();
-  const { sku: incomingSku, capturedAt, mode: incomingMode } = useLocalSearchParams<{
-    sku?: string; capturedAt?: string; mode?: string;
+  const { sku: incomingSku, capturedAt, mode: incomingMode, photoDraft } = useLocalSearchParams<{
+    sku?: string; capturedAt?: string; mode?: string; photoDraft?: string;
   }>();
+  const { owner } = useBillingSession();
   const { data: products, loading: loadingProducts } = useProducts();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<TabMode>(incomingMode === 'ai' ? 'AI' : 'Form');
@@ -144,6 +148,8 @@ export default function AddItemScreen() {
   const [totalToAllocate, setTotalToAllocate] = useState<number>();
 
   // Form state
+  const [capturedPhoto, setCapturedPhoto] = useState<{ photo: ProductPhoto; owner: string }>();
+  const photo = capturedPhoto?.owner === owner ? capturedPhoto?.photo : undefined;
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState<Category>('Kurtis');
   const [productType, setProductType] = useState<ProductType>('Free Size / Single');
@@ -174,6 +180,12 @@ export default function AddItemScreen() {
   useEffect(() => {
     if (incomingSku !== undefined) setSku(incomingSku.trim());
   }, [incomingSku, capturedAt]);
+
+  useEffect(() => {
+    if (!owner || !photoDraft) return;
+    const photo = takeProductPhotoDraft(owner, photoDraft);
+    if (photo) setCapturedPhoto({ owner, photo });
+  }, [owner, photoDraft]);
 
   const updateVariantNames = (names: string) => {
     setVariantDraft((current) => {
@@ -253,9 +265,11 @@ export default function AddItemScreen() {
     try {
       await api('/api/products', {
         method: 'POST',
+        headers: owner ? { 'X-BillMint-Owner': owner } : undefined,
         body: JSON.stringify({
           name: productName.trim(), sku: cleanSku, category, variants,
           costPrice: Number(costPrice), sellingPrice: Number(sellingPrice),
+          photo,
           metadata: { productType, unit, gstRate, supplierName, hsn, ...(reorder.trim() ? { reorder: Number(reorder) } : {}) },
         }),
       });
@@ -322,10 +336,24 @@ export default function AddItemScreen() {
             </View>
           ) : (
             <View className="gap-5">
-              {/* Photo Upload */}
-              <Pressable className="h-36 rounded-2xl border-2 border-dashed border-border bg-muted items-center justify-center gap-2 active:opacity-80">
-                <Camera size={32} color={colors.light.mutedForeground} />
-                <Text className="text-muted-foreground font-medium">Upload image</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={photo ? 'Retake product photo' : 'Take product photo'}
+                onPress={() => router.push({ pathname: '/scan', params: { mode: 'inventory-photo' } })}
+                className="h-36 rounded-2xl border-2 border-dashed border-border bg-muted items-center justify-center gap-2 overflow-hidden active:opacity-80"
+              >
+                {photo ? (
+                  <>
+                    <Image accessibilityLabel="Captured product photo" source={{ uri: photoUri(photo.jpeg) }}
+                      style={StyleSheet.absoluteFill} resizeMode="contain" />
+                    <Text className="absolute bottom-2 right-2 rounded-full bg-card px-3 py-1 text-foreground">Retake</Text>
+                  </>
+                ) : (
+                  <>
+                    <Camera size={32} color={colors.light.mutedForeground} />
+                    <Text className="text-muted-foreground font-medium">Take product photo</Text>
+                  </>
+                )}
               </Pressable>
 
               <Input

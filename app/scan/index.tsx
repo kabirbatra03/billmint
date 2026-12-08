@@ -1,165 +1,276 @@
-import { useState, useCallback } from 'react';
-import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
-import { View, Text, Pressable } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
-import { colors } from '@/constants/colors';
-import { Close, Camera, Barcode } from '@/components/ui/icons';
 import { BarcodeScanner } from '@/components/BarcodeScanner';
 import { OfflineBillingBanner } from '@/components/OfflineBillingBanner';
-
-type ScanMode = 'photo' | 'barcode';
+import { Button } from '@/components/ui/Button';
+import { Barcode, Camera, Close } from '@/components/ui/icons';
+import { api } from '@/lib/api';
+import { useBillingSession } from '@/lib/billing-session';
+import { captureProductPhoto } from '@/lib/capture-product-photo';
+import { photoMatchCartLine } from '@/lib/catalog';
+import { useProducts, type CatalogProduct } from '@/lib/merchant-data';
+import { stageProductPhoto } from '@/lib/product-photo-draft';
+import { photoUri, type PhotoMatch, type ProductPhoto } from '@/lib/product-vision';
+import { useCartStore } from '@/store/cartStore';
 
 export default function ScanScreen() {
   const insets = useSafeAreaInsets();
+  const { owner } = useBillingSession();
   return (
     <View className="flex-1 bg-[#0f172a]" style={{ paddingTop: insets.top }}>
       <OfflineBillingBanner />
-      <ScanContent />
+      <ScanContent key={owner} owner={owner} />
     </View>
   );
 }
 
-function ScanContent() {
+function ScanContent({ owner }: { owner?: string }) {
   const router = useRouter();
-  const navigation = useNavigation();
-  const { mode: scanMode } = useLocalSearchParams<{ mode?: string }>();
+  const { mode, productId } = useLocalSearchParams<{ mode?: string; productId?: string }>();
+  const [barcode, setBarcode] = useState(false);
+  const captureSku = mode === 'sku';
+  const onClose = () => router.canGoBack() ? router.back() : router.replace('/(tabs)');
+
+  if (captureSku || barcode) {
+    return <BarcodeScanner captureSku={captureSku} onClose={onClose} onPhoto={() => setBarcode(false)} />;
+  }
+  return (
+    <PhotoScanner
+      owner={owner}
+      productId={mode === 'product-photo' ? productId : undefined}
+      inventoryPhoto={mode === 'inventory-photo'}
+      onClose={onClose}
+      onBarcode={() => setBarcode(true)}
+    />
+  );
+}
+
+function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: {
+  owner?: string;
+  productId?: string;
+  inventoryPhoto: boolean;
+  onClose: () => void;
+  onBarcode: () => void;
+}) {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [mode, setMode] = useState<ScanMode>('barcode');
-  const [isScanning, setIsScanning] = useState(false);
+  const focused = useIsFocused();
+  const [permission, requestPermission] = useCameraPermissions();
+  const { data: products } = useProducts();
+  const camera = useRef<CameraView>(null);
+  const operation = useRef<AbortController | null>(null);
+  const [ready, setReady] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
+  const [photo, setPhoto] = useState<ProductPhoto>();
+  const [matches, setMatches] = useState<PhotoMatch[]>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const attach = Boolean(productId || inventoryPhoto);
+  const headers = owner ? { 'X-BillMint-Owner': owner } : undefined;
 
-  const handleClose = useCallback(() => {
-    if (navigation.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)' as any);
+  useFocusEffect(useCallback(() => {
+    return () => {
+      operation.current?.abort();
+      operation.current = null;
+      setReady(false);
+      setBusy(false);
+    };
+  }, []));
+
+  async function run(action: (signal: AbortSignal) => Promise<void>) {
+    if (!owner || operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setBusy(true);
+    setError('');
+    try {
+      await action(controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setError(error instanceof Error ? error.message : 'Something went wrong. Try again.');
+      }
+    } finally {
+      if (operation.current === controller) {
+        operation.current = null;
+        setBusy(false);
+      }
     }
-  }, [navigation, router]);
-
-  function handleScan() {
-    setIsScanning(true);
-    setTimeout(() => {
-      setIsScanning(false);
-      router.push('/scan/matches');
-    }, 1500);
   }
 
-  if (mode === 'barcode' || scanMode === 'sku') {
-    return <BarcodeScanner captureSku={scanMode === 'sku'} onClose={handleClose} onPhoto={() => setMode('photo')} />;
+  async function findMatches(captured: ProductPhoto, signal: AbortSignal) {
+    const result = await api<{ matches: PhotoMatch[] }>('/api/products/match', {
+      method: 'POST', body: JSON.stringify({ fingerprint: captured.fingerprint }), headers, signal,
+    });
+    if (!signal.aborted) setMatches(result.matches);
+  }
+
+  function takePhoto() {
+    if (!camera.current || !ready) return;
+    const view = camera.current;
+    void run(async (signal) => {
+      const picture = await view.takePictureAsync({ quality: 0.65 });
+      if (!picture) throw new Error('Could not take a photo. Try again.');
+      const captured = await captureProductPhoto(picture, signal);
+      if (!captured || signal.aborted) return;
+      setPhoto(captured);
+      if (!attach) await findMatches(captured, signal);
+    });
+  }
+
+  function usePhoto() {
+    if (!photo || !owner) return;
+    if (productId) {
+      void run(async (signal) => {
+        await api(`/api/products/${encodeURIComponent(productId)}/photo`, {
+          method: 'PUT', body: JSON.stringify({ photo }), headers, signal,
+        });
+        if (!signal.aborted) onClose();
+      });
+      return;
+    }
+
+    const params = { photoDraft: stageProductPhoto(owner, photo) };
+    if (inventoryPhoto) router.dismissTo({ pathname: '/inventory/add', params });
+    else router.push({ pathname: '/inventory/add', params });
+  }
+
+  function retake() {
+    setReady(false);
+    setPhoto(undefined);
+    setMatches(undefined);
+    setError('');
+  }
+
+  function billMatch(match: PhotoMatch) {
+    void run(async (signal) => {
+      const { product } = await api<{ product: CatalogProduct }>(`/api/products/${encodeURIComponent(match.id)}`, {
+        headers, signal, cache: 'no-store',
+      });
+      if (signal.aborted) return;
+
+      if (product.variants.length !== 1) {
+        router.push({ pathname: '/product/[id]', params: { id: product.id, mode: 'scan' } });
+        return;
+      }
+
+      const [variant] = product.variants;
+      const cachedVariant = products?.find(({ id }) => id === product.id)?.variants.find(({ id }) => id === variant.id);
+      const { items, addItem } = useCartStore.getState();
+      const line = photoMatchCartLine(product, variant, items, cachedVariant);
+      if (!line) {
+        setError(`${product.name} is out of stock.`);
+        return;
+      }
+      addItem(line);
+      router.dismissTo('/(tabs)/cart');
+    });
   }
 
   return (
-    <View className="flex-1 bg-[#0f172a]">
-      {/* Placeholder camera view */}
-      <View className="absolute inset-0 bg-[#1e293b]">
-        <View className="flex-1 opacity-30">
-          <View className="flex-1 flex-row flex-wrap items-center justify-center content-center gap-4 p-12">
-            {['👗', '👚', '🥻', '🧣', '👘', '🌸'].map((emoji, i) => (
-              <Text key={i} className="text-5xl opacity-60">
-                {emoji}
-              </Text>
-            ))}
-          </View>
-        </View>
-      </View>
-
-      {/* Dark vignette overlays */}
-      <View className="absolute inset-x-0 top-0 h-[30%] bg-black/60" />
-      <View className="absolute inset-x-0 bottom-0 h-[45%] bg-black/70" />
-      <LinearGradient
-        colors={['transparent', 'rgba(0,0,0,0.8)']}
-        className="absolute inset-x-0 bottom-0 h-[55%]"
-        pointerEvents="none"
-      />
-
-      {/* Top controls */}
-      <View
-        className="absolute top-0 left-0 right-0 px-4 pt-4 pb-6 flex-row items-center justify-between"
-        style={{ paddingTop: 12 }}
-      >
-        <Pressable
-          onPress={handleClose}
-          className="w-10 h-10 rounded-full bg-black/40 items-center justify-center"
-        >
+    <View className="flex-1">
+      <View className="flex-row items-center justify-between px-4 py-3">
+        <Pressable accessibilityRole="button" accessibilityLabel="Close scanner" onPress={onClose}
+          className="w-10 h-10 rounded-full bg-black/40 items-center justify-center">
           <Close size={20} color="#fff" />
         </Pressable>
-
-        <View className="px-5 py-2 rounded-full bg-black/50">
-          <Text className="text-white text-sm font-semibold">Scan Product</Text>
-        </View>
-
+        <Text className="text-white font-semibold">{attach ? 'Product Photo' : 'Scan Product'}</Text>
         <View className="w-10" />
       </View>
-
-      {/* Mode toggle */}
-      <View
-        className="absolute left-0 right-0 items-center"
-        style={{ top: 68 }}
-      >
-        <View className="flex-row rounded-full bg-white p-1">
-          <View className="flex-row items-center px-5 py-2 rounded-full gap-2 bg-foreground">
-            <Camera size={16} color="#fff" />
-            <Text className="text-sm font-semibold text-white">Photo</Text>
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}>
+        {!attach && (
+          <View className="self-center flex-row rounded-full bg-white p-1">
+            <View className="flex-row items-center px-5 py-2 rounded-full gap-2 bg-foreground">
+              <Camera size={16} color="#fff" />
+              <Text className="text-sm font-semibold text-white">Photo</Text>
+            </View>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={onBarcode}
+              className="flex-row items-center px-5 py-2 rounded-full gap-2">
+              <Barcode size={16} color="#0f172a" />
+              <Text className="text-sm font-semibold text-foreground">Barcode</Text>
+            </Pressable>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setMode('barcode')}
-            className="flex-row items-center px-5 py-2 rounded-full gap-2"
-          >
-            <Barcode size={16} color="#0f172a" />
-            <Text className="text-sm font-semibold text-foreground">Barcode</Text>
-          </Pressable>
-        </View>
-      </View>
+        )}
 
-      {/* Center frame */}
-      <View className="absolute inset-0 items-center justify-center">
-        <View className="w-64 h-64 rounded-3xl items-center justify-center">
-          <View className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-white rounded-tl-2xl" />
-          <View className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-white rounded-tr-2xl" />
-          <View className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-white rounded-bl-2xl" />
-          <View className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-white rounded-br-2xl" />
-
-          <View className="flex-row flex-wrap justify-center gap-3 w-44">
-            {['👗', '👚', '🥻', '🧣'].map((emoji, i) => (
-              <Text key={i} className="text-4xl opacity-80">
-                {emoji}
+        <View className={`mx-4 mt-4 rounded-3xl overflow-hidden bg-[#1e293b] items-center justify-center ${photo ? 'h-40' : 'aspect-square'}`}>
+          {photo ? (
+            <Image accessibilityLabel="Captured product photo" source={{ uri: photoUri(photo.jpeg) }}
+              style={StyleSheet.absoluteFill} resizeMode="contain" />
+          ) : permission?.granted && !cameraError && focused ? (
+            <>
+              <CameraView ref={camera} facing="back" style={StyleSheet.absoluteFill}
+                onCameraReady={() => setReady(true)} onMountError={() => setCameraError(true)} />
+              <View pointerEvents="none" className="absolute inset-5 rounded-2xl border-2 border-white/80" />
+            </>
+          ) : (
+            <View className="items-center gap-3 px-6">
+              <Camera size={32} color="#fff" />
+              <Text className="text-white text-center">
+                {cameraError ? 'Could not open the camera.'
+                  : permission && !permission.canAskAgain ? 'Allow camera access in your device settings.'
+                    : 'Allow camera access to take a product photo.'}
               </Text>
-            ))}
-          </View>
+              {cameraError ? (
+                <Button size="sm" onPress={() => { setReady(false); setCameraError(false); }}>Retry camera</Button>
+              ) : permission?.canAskAgain && !permission.granted ? (
+                <Button size="sm" onPress={() => void requestPermission().catch(() => setCameraError(true))}>
+                  Allow camera access
+                </Button>
+              ) : null}
+            </View>
+          )}
         </View>
-      </View>
 
-      {/* Bottom controls */}
-      <View
-        className="absolute bottom-0 left-0 right-0 px-6 pb-8 items-center"
-        style={{ paddingBottom: insets.bottom + 24 }}
-      >
-        <Text className="text-white/80 text-center text-base mb-6 px-6">
-          Point your camera at any product to identify it instantly
-        </Text>
-
-        <Pressable
-          onPress={handleScan}
-          disabled={isScanning}
-          className="w-20 h-20 rounded-full items-center justify-center mb-3 active:opacity-90"
-          style={{ backgroundColor: colors.light.primary }}
-        >
-          <View className="w-16 h-16 rounded-full border-2 border-white items-center justify-center">
-            <Camera size={28} color="#fff" />
-          </View>
-        </Pressable>
-
-        <Text className="text-white font-semibold mb-6">
-          {isScanning ? 'Scanning...' : 'Take Photo'}
-        </Text>
-
-        <Pressable onPress={() => router.push('/scan/matches')}>
-          <Text className="text-white/80 text-base font-medium">
-            Search by name instead <Text className="text-white">→</Text>
-          </Text>
-        </Pressable>
-      </View>
+        <View className="px-4 pt-4 gap-3">
+          {error !== '' && <Text accessibilityLiveRegion="polite" className="text-white">{error}</Text>}
+          {!photo ? (
+            <>
+              <Text className="text-white text-center">Center one item in the frame with good lighting.</Text>
+              <Button loading={busy} disabled={!ready || cameraError || !owner} onPress={takePhoto}>Take Photo</Button>
+            </>
+          ) : (
+            <>
+              {attach ? (
+                <Button onPress={usePhoto} loading={busy}>{productId ? 'Save product photo' : 'Use this photo'}</Button>
+              ) : matches ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" className="text-white text-lg font-semibold">
+                    {matches.length ? 'Possible matches' : 'No matching items found'}
+                  </Text>
+                  {matches.length > 0 && (
+                    <Text className="text-white/80">Check the photo and name, then tap the correct item to bill it.</Text>
+                  )}
+                  {busy && <Text accessibilityLiveRegion="polite" className="text-white">Checking the current item price…</Text>}
+                  {matches.map((match) => (
+                    <Pressable key={match.id} disabled={busy} accessibilityRole="button" accessibilityLabel={`Bill ${match.name}, ${match.sku}`}
+                      onPress={() => billMatch(match)} className="rounded-2xl bg-card p-3 flex-row gap-3 items-center">
+                      <Image source={{ uri: photoUri(match.jpeg) }} className="w-14 h-14 rounded-lg" />
+                      <View className="flex-1">
+                        <Text className="text-foreground font-semibold">{match.name}</Text>
+                        <Text className="text-muted-foreground text-sm">{match.sku}</Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                  <Button disabled={busy} onPress={usePhoto}>Add as new item</Button>
+                </>
+              ) : busy ? (
+                <Text accessibilityLiveRegion="polite" className="text-white text-center">Looking for items in your shop…</Text>
+              ) : (
+                <Button onPress={() => void run((signal) => findMatches(photo, signal))}>Retry matching</Button>
+              )}
+              <Button variant="outline" disabled={busy} onPress={retake}>Retake photo</Button>
+            </>
+          )}
+          {!attach && (
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => router.push('/scan/matches')}
+              className="self-center p-2">
+              <Text className="text-white text-base font-medium">Search by name instead →</Text>
+            </Pressable>
+          )}
+        </View>
+      </ScrollView>
     </View>
   );
 }

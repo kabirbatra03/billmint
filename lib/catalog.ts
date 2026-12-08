@@ -42,3 +42,13 @@ export function cartLine(product: ReturnType<typeof catalogSummary>, variant: Va
     image: product.imageEmoji,
   };
 }
+
+export function photoMatchCartLine(
+  product: CatalogProduct,
+  variant: VariantData,
+  items: CartItem[],
+  cachedVariant?: VariantData,
+) {
+  const available = Math.min(variantStock(variant), cachedVariant ? variantStock(cachedVariant) : Infinity);
+  return available > variantCartQuantity(items, variant) ? cartLine(catalogSummary(product), variant, 1) : null;
+}

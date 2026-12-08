@@ -1,7 +1,8 @@
 import { db } from '@/db/client';
-import { products, productVariants } from '@/db/schema';
+import { productPhotos, products, productVariants } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
+import { isProductPhoto } from '@/lib/product-vision';
 import { requireUser } from '@/lib/session-server';
 import { and, eq } from 'drizzle-orm';
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     if (user instanceof Response) return user;
 
     const {
-      name, sku, category, costPrice = 0, sellingPrice = 0, variants, imageEmoji, metadata,
+      name, sku, category, costPrice = 0, sellingPrice = 0, variants, imageEmoji, metadata, photo,
     } = await readBody(request);
 
     if (typeof name !== 'string' || !name.trim() || typeof sku !== 'string' || !sku.trim()) {
@@ -37,6 +38,9 @@ export async function POST(request: Request) {
     }
     if (!Array.isArray(variants) || !variants.length) {
       return apiError('Enter at least one variant.');
+    }
+    if (photo !== undefined && !isProductPhoto(photo)) {
+      return apiError('Retake the product photo and try again.');
     }
 
     const cleanSku = sku.trim();
@@ -82,6 +86,11 @@ export async function POST(request: Request) {
           stockQty,
         },
       }))).run();
+      if (photo) {
+        tx.insert(productPhotos).values({
+          productId, jpeg: photo.jpeg, fingerprint: photo.fingerprint,
+        }).run();
+      }
       return true;
     }, { behavior: 'immediate' });
 

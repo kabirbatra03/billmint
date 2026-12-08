@@ -31,7 +31,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "BillMint uses the camera to scan product barcodes.",
+          "cameraPermission": "BillMint uses the camera to photograph products and scan barcodes.",
           "recordAudioAndroid": false
         }
       ],
