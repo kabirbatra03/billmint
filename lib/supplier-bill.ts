@@ -87,14 +87,11 @@ function gstRateFromColumns(columns: string[], values: string[]) {
     const rate = parseNumber(values[i]);
     if (isSupplierBillGstRate(rate)) rates.set(field, rate);
   }
-  const combined = rates.get('GST') ?? rates.get('IGST') ?? rates.get('TAX');
-  if (combined !== undefined) return combined;
   const central = rates.get('CGST');
   const state = rates.get('SGST');
-  if (central !== undefined && state !== undefined) {
-    const sum = roundMoney(central + state);
-    if (isSupplierBillGstRate(sum)) return sum;
-  }
+  const sum = central !== undefined && state !== undefined ? roundMoney(central + state) : undefined;
+  const candidates = [rates.get('GST'), rates.get('IGST'), rates.get('TAX'), sum].filter(isSupplierBillGstRate);
+  return candidates.find((rate) => rate > 0) ?? candidates[0];
 }
 
 function parseRow(line: string, header: ReturnType<typeof findHeader>): SupplierBillItem | null {

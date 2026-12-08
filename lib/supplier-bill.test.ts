@@ -65,6 +65,14 @@ test('prefills GST from percentage columns but not from tax amounts', () => {
   ]);
 });
 
+test('prefers the applied GST over unused zero-rate columns', () => {
+  assert.deepEqual(parseSupplierBill('Item Qty Rate CGST % SGST % IGST % Amount\nTea 2 50 9 9 0 118\nRice 2 50 0 0 5 105\nFlour 2 50 0 0 0 100'), [
+    { name: 'Tea', quantity: 2, unitCost: 50, gstRate: 18 },
+    { name: 'Rice', quantity: 2, unitCost: 50, gstRate: 5 },
+    { name: 'Flour', quantity: 2, unitCost: 50, gstRate: 0 },
+  ]);
+});
+
 test('reads rows when OCR confuses a zero with O or splits a decimal', () => {
   assert.deepEqual(parseSupplierBill([
     'No. Description HSN Qty Rate GST % Amount',
