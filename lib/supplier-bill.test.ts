@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { billTextFromFragments, parseSupplierBill } from './supplier-bill';
+import { billTextFromFragments, dozenStockUnit, dozenStockValues, parseSupplierBill } from './supplier-bill';
 
 test('reads GST invoice rows and ignores metadata, taxes and totals', () => {
   assert.deepEqual(parseSupplierBill(`
@@ -44,16 +44,27 @@ test('counts Tax % and Total Amount as one column each', () => {
   ]);
 });
 
-test('converts dozens to pieces and retains a two-decimal per-piece cost', () => {
+test('preserves dozen quantities and costs for stock-unit review', () => {
   assert.deepEqual(parseSupplierBill('Description Qty UOM Rate Amount\nSoap 2 DOZ 240 480'), [
-    { name: 'Soap', quantity: 24, unitCost: 20 },
+    { name: 'Soap', quantity: 2, unitCost: 240, unit: 'dozen' },
   ]);
   assert.deepEqual(parseSupplierBill('Description Qty Rate\nPencils 1.5dozen 100'), [
-    { name: 'Pencils', quantity: 18, unitCost: 8.33 },
+    { name: 'Pencils', quantity: 1.5, unitCost: 100, unit: 'dozen' },
   ]);
   assert.deepEqual(parseSupplierBill('Pencils 2 DOZ 120 240'), [
-    { name: 'Pencils', quantity: 24, unitCost: 10 },
+    { name: 'Pencils', quantity: 2, unitCost: 120, unit: 'dozen' },
   ]);
+});
+
+test('converts dozen quantities and costs only for stock that is counted in pieces', () => {
+  const piece = dozenStockUnit('single', 'pcs');
+  const dozen = dozenStockUnit('pack', undefined, 'dozen');
+  assert.equal(dozenStockUnit('pack', undefined), undefined);
+  assert.equal(dozenStockUnit(null, undefined), 'piece');
+  assert.ok(piece);
+  assert.ok(dozen);
+  assert.deepEqual(dozenStockValues(1.5, 100, piece), { quantity: 18, unitCost: 8.33 });
+  assert.deepEqual(dozenStockValues(2, 120, dozen), { quantity: 2, unitCost: 120 });
 });
 
 test('prefills GST from percentage columns but not from tax amounts', () => {

@@ -8,6 +8,9 @@
    match inventory items; choose the variant if there is more than one match,
    or choose **New product**. Confirm GST for new products; enter 0 for items
    that aren't taxable. Restocking an existing variant keeps its catalog GST.
+   For bill quantities in dozens, new products and inventory marked as pieces
+   are counted in pieces. If the existing item's stock unit isn't known to be
+   pieces, confirm whether to count it by the piece or by the dozen.
 4. With a connection to BillMint, tap **Save to stock**. All rows are saved
    together. Each row creates an incoming stock transaction. A matched
    variant keeps its selling price and gets the latest purchase cost. A new

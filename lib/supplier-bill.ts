@@ -1,7 +1,7 @@
 import { roundMoney } from './money';
 
 export type BillTextFragment = { text: string; x: number; y: number; height: number };
-export type SupplierBillItem = { name: string; quantity: number; unitCost: number; gstRate?: number };
+export type SupplierBillItem = { name: string; quantity: number; unitCost: number; gstRate?: number; unit?: 'dozen' };
 export const MAX_SUPPLIER_BILL_ROWS = 100;
 
 export function supplierBillNameKey(name: string) {
@@ -10,6 +10,17 @@ export function supplierBillNameKey(name: string) {
 
 export function isSupplierBillGstRate(rate: unknown): rate is number {
   return typeof rate === 'number' && rate >= 0 && rate <= 100 && roundMoney(rate) === rate;
+}
+
+export function dozenStockValues(quantity: number, unitCost: number, stockUnit: 'piece' | 'dozen') {
+  return stockUnit === 'piece'
+    ? { quantity: quantity * 12, unitCost: roundMoney(unitCost / 12) }
+    : { quantity, unitCost };
+}
+
+export function dozenStockUnit(variantId: string | null | undefined, catalogUnit: unknown, confirmedUnit?: 'piece' | 'dozen') {
+  if (variantId === undefined) return undefined;
+  return variantId === null || catalogUnit === 'pcs' ? 'piece' : confirmedUnit;
 }
 
 export function billTextFromFragments(fragments: BillTextFragment[]): string {
@@ -129,13 +140,10 @@ function parseRow(line: string, header: ReturnType<typeof findHeader>): Supplier
       Math.abs(amount - quantity * unitCost) > 0.011) return null;
     if (/^\d+[.)]$/.test(tokens[0] ?? '')) tokens.shift();
   }
-  if (perDozen && quantity !== null && unitCost !== null) {
-    quantity *= 12;
-    unitCost = roundMoney(unitCost / 12);
-  }
   const name = tokens.join(' ');
-  return /\p{L}/u.test(name) && quantity !== null && Number.isSafeInteger(quantity) && quantity > 0 && unitCost !== null
-    ? { name, quantity, unitCost, ...(gstRate !== undefined && { gstRate }) } : null;
+  return /\p{L}/u.test(name) && quantity !== null && Number.isSafeInteger(quantity * (perDozen ? 12 : 1)) &&
+    quantity > 0 && unitCost !== null
+    ? { name, quantity, unitCost, ...(gstRate !== undefined && { gstRate }), ...(perDozen && { unit: 'dozen' }) } : null;
 }
 
 export function parseSupplierBill(text: string): SupplierBillItem[] {

@@ -13,15 +13,24 @@ import { useBillingSession } from '@/lib/billing-session';
 import { useProducts, type CatalogProduct } from '@/lib/merchant-data';
 import { nanoid } from '@/lib/nanoid';
 import { refreshBillingResource } from '@/lib/offline-billing';
-import { billTextFromFragments, isSupplierBillGstRate, MAX_SUPPLIER_BILL_ROWS, parseSupplierBill, supplierBillNameKey } from '@/lib/supplier-bill';
+import { billTextFromFragments, dozenStockUnit, dozenStockValues, isSupplierBillGstRate, MAX_SUPPLIER_BILL_ROWS, parseSupplierBill, supplierBillNameKey } from '@/lib/supplier-bill';
 import { supplierBillOcr } from '@/lib/supplier-bill-ocr';
 
-type DraftRow = { id: string; name: string; quantity: string; unitCost: string; gstRate: string; variantId?: string | null };
+type DraftRow = {
+  id: string;
+  name: string;
+  quantity: string;
+  unitCost: string;
+  gstRate: string;
+  variantId?: string | null;
+  unit?: 'dozen';
+  stockUnit?: 'piece' | 'dozen';
+};
 
 function matchesFor(row: DraftRow, products: CatalogProduct[]) {
   const key = supplierBillNameKey(row.name);
   return key ? products.filter((p) => supplierBillNameKey(p.name) === key)
-    .flatMap((p) => p.variants.map((v) => ({ id: v.id, sku: p.sku, name: v.name }))) : [];
+    .flatMap((p) => p.variants.map((v) => ({ id: v.id, sku: p.sku, name: v.name, unit: p.metadata?.unit }))) : [];
 }
 
 function rowTarget(row: DraftRow, matches: ReturnType<typeof matchesFor>) {
@@ -73,8 +82,8 @@ export default function SupplierBillScreen() {
       if (photo?.startsWith('file:')) void deleteAsync(photo, { idempotent: true }).catch(() => {});
       setPhoto(uri);
       uri = undefined;
-      setRows(parsed.map(({ name, quantity, unitCost, gstRate }) => ({
-        id: nanoid(), name, quantity: String(quantity), unitCost: String(unitCost), gstRate: String(gstRate ?? ''),
+      setRows(parsed.map(({ name, quantity, unitCost, gstRate, unit }) => ({
+        id: nanoid(), name, quantity: String(quantity), unitCost: String(unitCost), gstRate: String(gstRate ?? ''), unit,
       })));
       setNotice(parsed.length ? 'Check every line against the original bill. Add any missing items before saving.'
         : 'No line items were found. Try a clearer photo or add the items below.');
@@ -89,21 +98,36 @@ export default function SupplierBillScreen() {
 
   const save = async () => {
     if (!owner || !online || !rows?.length || !products || locked.current) return;
-    const reviewed = rows.map((row) => ({
-      name: row.name.trim(),
-      quantity: /^\d+$/.test(row.quantity.trim()) ? Number(row.quantity) : NaN,
-      unitCost: /^\d+(?:\.\d{1,2})?$/.test(row.unitCost.trim()) ? Number(row.unitCost) : NaN,
-      gstRate: /^\d+(?:\.\d{1,2})?$/.test(row.gstRate.trim()) ? Number(row.gstRate) : undefined,
-      variantId: rowTarget(row, matchesFor(row, products)),
-    }));
+    const destinations = rows.map((row) => {
+      const matches = matchesFor(row, products);
+      const variantId = rowTarget(row, matches);
+      return { variantId, stockUnit: dozenStockUnit(variantId, matches.find(({ id }) => id === variantId)?.unit, row.stockUnit) };
+    });
+    if (destinations.some(({ variantId }) => variantId === undefined)) {
+      setError('Choose the stock variant or select New product for each matching item.');
+      return;
+    }
+    const unconfirmedUnit = rows.findIndex((row, index) => row.unit === 'dozen' && !destinations[index].stockUnit);
+    if (unconfirmedUnit !== -1) {
+      setError(`Row ${unconfirmedUnit + 1}: confirm whether to add stock in pieces or dozens.`);
+      return;
+    }
+    const reviewed = rows.map((row, index) => {
+      const { variantId, stockUnit } = destinations[index];
+      const quantityFormat = row.unit === 'dozen' ? /^\d+(?:\.\d{1,2})?$/ : /^\d+$/;
+      const quantity = quantityFormat.test(row.quantity.trim()) ? Number(row.quantity) : NaN;
+      const unitCost = /^\d+(?:\.\d{1,2})?$/.test(row.unitCost.trim()) ? Number(row.unitCost) : NaN;
+      return {
+        name: row.name.trim(),
+        ...(row.unit === 'dozen' && stockUnit ? dozenStockValues(quantity, unitCost, stockUnit) : { quantity, unitCost }),
+        gstRate: /^\d+(?:\.\d{1,2})?$/.test(row.gstRate.trim()) ? Number(row.gstRate) : undefined,
+        variantId,
+      };
+    });
     const invalid = reviewed.findIndex((row) => !row.name || row.name.length > 160 ||
       !Number.isSafeInteger(row.quantity) || row.quantity <= 0 || !Number.isSafeInteger(Math.round(row.unitCost * 100)));
     if (invalid !== -1) {
-      setError(`Row ${invalid + 1}: enter a name, a positive whole quantity and a unit cost (up to two decimals).`);
-      return;
-    }
-    if (reviewed.some(({ variantId }) => variantId === undefined)) {
-      setError('Choose the stock variant or select New product for each matching item.');
+      setError(`Row ${invalid + 1}: enter a name, a quantity that adds a positive whole number to stock, and a unit cost (up to two decimals).`);
       return;
     }
     const invalidGst = reviewed.findIndex(({ variantId, gstRate }) => variantId === null && !isSupplierBillGstRate(gstRate));
@@ -165,6 +189,8 @@ export default function SupplierBillScreen() {
             {rows.map((row, index) => {
               const matches = matchesFor(row, products ?? []);
               const selected = rowTarget(row, matches);
+              const catalogUnit = matches.find(({ id }) => id === selected)?.unit;
+              const stockUnit = dozenStockUnit(selected, catalogUnit, row.stockUnit);
               return (
                 <View key={row.id} className="p-4 gap-3 rounded-2xl border border-border bg-card">
                   <View className="flex-row items-center justify-between">
@@ -172,11 +198,14 @@ export default function SupplierBillScreen() {
                     <Button variant="ghost" size="sm" disabled={!!busy} onPress={() => setRows((current) => current?.filter(({ id }) => id !== row.id))}>Remove</Button>
                   </View>
                   <Input label="Product name" accessibilityLabel={`Product name, item ${index + 1}`} editable={!busy}
-                    maxLength={160} value={row.name} onChangeText={(name) => update(row.id, { name, variantId: undefined })} />
+                    maxLength={160} value={row.name} onChangeText={(name) => update(row.id, { name, variantId: undefined, stockUnit: undefined })} />
                   <View className="flex-row gap-2">
-                    <Input containerClassName="flex-1" label="Quantity" accessibilityLabel={`Quantity, item ${index + 1}`}
-                      editable={!busy} keyboardType="number-pad" value={row.quantity} onChangeText={(quantity) => update(row.id, { quantity })} />
-                    <Input containerClassName="flex-1" label="Unit cost (₹)" accessibilityLabel={`Unit cost, item ${index + 1}`}
+                    <Input containerClassName="flex-1" label={row.unit === 'dozen' ? 'Dozens' : 'Quantity'}
+                      accessibilityLabel={`${row.unit === 'dozen' ? 'Dozens' : 'Quantity'}, item ${index + 1}`}
+                      editable={!busy} keyboardType={row.unit === 'dozen' ? 'decimal-pad' : 'number-pad'}
+                      value={row.quantity} onChangeText={(quantity) => update(row.id, { quantity })} />
+                    <Input containerClassName="flex-1" label={row.unit === 'dozen' ? 'Cost per dozen (₹)' : 'Unit cost (₹)'}
+                      accessibilityLabel={`${row.unit === 'dozen' ? 'Cost per dozen' : 'Unit cost'}, item ${index + 1}`}
                       editable={!busy} keyboardType="decimal-pad" value={row.unitCost} onChangeText={(unitCost) => update(row.id, { unitCost })} />
                   </View>
                   {row.name.trim() && products && (
@@ -188,15 +217,30 @@ export default function SupplierBillScreen() {
                         <View className="flex-row flex-wrap gap-2">
                           {matches.map(({ id, name, sku }) => (
                             <Button key={id} size="sm" variant={selected === id ? 'primary' : 'outline'}
-                              disabled={!!busy} onPress={() => update(row.id, { variantId: id })}>
+                              disabled={!!busy} onPress={() => update(row.id, { variantId: id, stockUnit: undefined })}>
                               {name} · {sku}
                             </Button>
                           ))}
                           <Button size="sm" variant={selected === null ? 'primary' : 'outline'}
-                            disabled={!!busy} onPress={() => update(row.id, { variantId: null })}>New product</Button>
+                            disabled={!!busy} onPress={() => update(row.id, { variantId: null, stockUnit: undefined })}>New product</Button>
                         </View>
                       )}
                     </View>
+                  )}
+                  {products && row.unit === 'dozen' && selected !== undefined && (
+                    dozenStockUnit(selected, catalogUnit) === 'piece' ? (
+                      <Text className="text-sm text-muted-foreground">Stock is counted in pieces. Each dozen adds 12 pieces.</Text>
+                    ) : (
+                      <View className="gap-2">
+                        <Text className="text-sm text-muted-foreground">How is this variant counted in stock?</Text>
+                        <View className="flex-row flex-wrap gap-2">
+                          <Button size="sm" disabled={!!busy} variant={stockUnit === 'piece' ? 'primary' : 'outline'}
+                            onPress={() => update(row.id, { stockUnit: 'piece' })}>By the piece</Button>
+                          <Button size="sm" disabled={!!busy} variant={stockUnit === 'dozen' ? 'primary' : 'outline'}
+                            onPress={() => update(row.id, { stockUnit: 'dozen' })}>By the dozen</Button>
+                        </View>
+                      </View>
+                    )
                   )}
                   {products && selected === null && (
                     <Input label="GST rate (%)" accessibilityLabel={`GST rate, item ${index + 1}`} editable={!busy}

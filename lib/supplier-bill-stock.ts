@@ -5,7 +5,8 @@ import { isNonNegativeNumber, isRecord } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
 import { isSupplierBillGstRate, MAX_SUPPLIER_BILL_ROWS, supplierBillNameKey, type SupplierBillItem } from '@/lib/supplier-bill';
 
-type StockRow = Omit<SupplierBillItem, 'gstRate'> & ({ variantId: null; gstRate: number } | { variantId: string });
+type StockRow = Pick<SupplierBillItem, 'name' | 'quantity' | 'unitCost'> &
+  ({ variantId: null; gstRate: number } | { variantId: string });
 type StockImport = { importId: string; rows: StockRow[] };
 
 export function readSupplierBillStock(body: Record<string, unknown>): StockImport | null {
