@@ -50,14 +50,20 @@ const smallNumbers = [
 ];
 const tens = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 const oneToNine = smallNumbers.slice(1, 10).join('|');
-const belowHundred = String.raw`(?:(?:${tens.join('|')})(?:[-\s]+(?:${oneToNine})\b)?|${smallNumbers.join('|')})\b`;
+const tensAndUnits = String.raw`(?:${tens.join('|')})(?:[-\s]+(?:${oneToNine})\b)?\b`;
+const belowHundred = String.raw`(?:${tensAndUnits}|${smallNumbers.join('|')})\b`;
 const belowThousand = String.raw`(?:(?:${oneToNine})\s+hundred\b(?:(?:\s+and)?\s+${belowHundred})?|${belowHundred})`;
-const spokenNumber = String.raw`(?:${belowThousand}\s+thousand\b(?:(?:\s+and)?\s+${belowThousand})?|${belowThousand})`;
+const spokenNumber = String.raw`(?:${belowThousand}\s+thousand\b(?:(?:\s+and)?\s+${belowThousand})?|(?:${oneToNine})\s+${tensAndUnits}|${belowThousand})`;
 
 function spokenNumberValue(words: string) {
+  const parts = words.toLowerCase().split(/[-\s]+/);
+  const leadingUnit = smallNumbers.indexOf(parts[0]);
+  if (leadingUnit > 0 && leadingUnit < 10 && tens.includes(parts[1])) {
+    return leadingUnit * 100 + spokenNumberValue(parts.slice(1).join(' '));
+  }
   let total = 0;
   let group = 0;
-  for (const word of words.toLowerCase().split(/[-\s]+/)) {
+  for (const word of parts) {
     if (word === 'hundred') group *= 100;
     else if (word === 'thousand') { total += group * 1000; group = 0; }
     else if (word !== 'and') {

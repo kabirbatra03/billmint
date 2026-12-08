@@ -35,6 +35,20 @@ test('keeps typed SKU, prices and explicit variant quantities', () => {
   assert.deepEqual(draft?.sizes, [{ name: 'M', quantity: 10 }, { name: 'L', quantity: 20 }]);
 });
 
+test('parses compound prices in abbreviated and full spoken forms', () => {
+  for (const [price, expected] of [
+    ['four ninety-nine', 499],
+    ['four ninety nine', 499],
+    ['four hundred ninety nine', 499],
+    ['ninety-nine', 99],
+    ['one thousand two hundred', 1200],
+  ] as const) {
+    const draft = parseInventoryDescription(`Linen shirts selling price ${price}`);
+    assert.equal(draft?.sellingPrice, expected, price);
+    assert.equal(draft?.name, 'Linen shirts', price);
+  }
+});
+
 test('retains per-size stock and words within a typed name', () => {
   const draft = parseInventoryDescription('Add One-Shoulder Kurtis, sizes L and XL, 25 pieces each, cost ₹1,200.');
   assert.equal(draft?.name, 'One-Shoulder Kurtis');
