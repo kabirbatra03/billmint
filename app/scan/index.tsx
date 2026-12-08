@@ -260,7 +260,7 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
               ) : (
                 <Button onPress={() => void run((signal) => findMatches(photo, signal))}>Retry matching</Button>
               )}
-              <Button variant="secondary" disabled={busy} onPress={retake}>Retake photo</Button>
+              <Button variant="outline" disabled={busy} onPress={retake}>Retake photo</Button>
             </>
           )}
           {!attach && (
