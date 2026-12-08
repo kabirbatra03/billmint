@@ -56,7 +56,7 @@ export function makePendingBill(
     ...(shop === undefined && { shopProfileUnavailable: true }),
     invoice: {
       id, invoiceNumber: `OFF-${id.slice('local-'.length).toUpperCase()}`, status: 'unsent', pendingSync: true,
-      issueDate: savedAt, customer, subtotal, taxAmount, total, metadata: { discountPercent, discountAmount },
+      issueDate: savedAt, customer, subtotal, taxAmount, total, metadata: { discountPercent, discountAmount, paymentTracked: true },
       ...payment,
       shopGstin: shop?.gstin ?? null, shopStateCode: shop?.stateCode ?? null,
       placeOfSupply: placeOfSupply ?? shop?.stateCode ?? null,

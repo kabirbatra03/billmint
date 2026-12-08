@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d57ff7db-49a3-4099-8b65-37dce1f310f2",
+  "id": "468e233d-da6c-4cff-8bc6-3ea81872acfd",
   "prevId": "854e33d7-4a8d-47ac-a646-e77e15463451",
   "tables": {
     "account": {
@@ -443,22 +443,6 @@
           "autoincrement": false,
           "default": 0
         },
-        "paid_amount": {
-          "name": "paid_amount",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "balance_due": {
-          "name": "balance_due",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
         "notes": {
           "name": "notes",
           "type": "text",
@@ -499,15 +483,6 @@
             "invoice_number"
           ],
           "isUnique": true
-        },
-        "invoices_udhaar_idx": {
-          "name": "invoices_udhaar_idx",
-          "columns": [
-            "owner_id",
-            "customer_id"
-          ],
-          "isUnique": false,
-          "where": "\"invoices\".\"balance_due\" > 0"
         }
       },
       "foreignKeys": {
@@ -850,6 +825,44 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "shop_payment_profiles": {
+      "name": "shop_payment_profiles",
+      "columns": {
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "upi_id": {
+          "name": "upi_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shop_payment_profiles_owner_id_user_id_fk": {
+          "name": "shop_payment_profiles_owner_id_user_id_fk",
+          "tableFrom": "shop_payment_profiles",
+          "tableTo": "user",
+          "columnsFrom": [
+            "owner_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "shop_tax_profiles": {
       "name": "shop_tax_profiles",
       "columns": {
@@ -977,75 +990,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "udhaar_repayments": {
-      "name": "udhaar_repayments",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "owner_id": {
-          "name": "owner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "amount": {
-          "name": "amount",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "udhaar_repayments_owner_customer_idx": {
-          "name": "udhaar_repayments_owner_customer_idx",
-          "columns": [
-            "owner_id",
-            "customer_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "udhaar_repayments_customer_id_customers_id_fk": {
-          "name": "udhaar_repayments_customer_id_customers_id_fk",
-          "tableFrom": "udhaar_repayments",
-          "tableTo": "customers",
-          "columnsFrom": [
-            "customer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },

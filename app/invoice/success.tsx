@@ -1,5 +1,7 @@
+import { useMemo } from 'react';
 import { View, Text } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { SvgXml } from 'react-native-svg';
 import { InvoiceShare } from '@/components/InvoiceShare';
 import { InvoiceStatusBadge } from '@/components/InvoiceStatusBadge';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
@@ -8,13 +10,24 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Check } from '@/components/ui/icons';
 import { formatCurrency } from '@/constants/catalog';
+import { useSession } from '@/lib/auth';
+import { useBillingSession } from '@/lib/billing-session';
 import { invoiceGstRows } from '@/lib/gst';
-import { useInvoice } from '@/lib/merchant-data';
+import { useInvoice, useShopUpiId } from '@/lib/merchant-data';
+import { invoiceUpiPaymentUri } from '@/lib/upi';
+import { upiQrSvg } from '@/lib/upi-qr';
 
 export default function InvoiceSuccessScreen() {
   const router = useRouter();
   const { id, source } = useLocalSearchParams<{ id?: string; source?: string }>();
   const { data: invoice, error, loading, refresh } = useInvoice(id);
+  const { owner, online } = useBillingSession();
+  const { data: session } = useSession();
+  const { data: upiId, loading: loadingUpiId, error: upiError, refresh: refreshUpiId } = useShopUpiId();
+  const issuer = session?.user.id === owner ? session?.user.name : undefined;
+  const paymentUri = online && invoice && !invoice.pendingSync && !loading && !error
+    ? invoiceUpiPaymentUri(upiId, issuer, invoice) : null;
+  const paymentQr = useMemo(() => upiQrSvg(paymentUri), [paymentUri]);
 
   function handleBackHome() {
     router.dismissTo('/(tabs)');
@@ -94,7 +107,23 @@ export default function InvoiceSuccessScreen() {
                 </>
               )}
             </Card>
-            {!invoice.pendingSync && <InvoiceShare key={invoice.id} invoice={invoice} onSent={refresh} />}
+            {paymentQr && (
+              <Card className="items-center gap-2">
+                <Text className="font-semibold text-foreground">Scan to pay with UPI</Text>
+                <View accessible accessibilityRole="image" accessibilityLabel={`UPI payment QR code for invoice ${invoice.invoiceNumber}`}>
+                  <SvgXml xml={paymentQr} override={{ width: 200, height: 200 }} />
+                </View>
+                <Text className="text-center text-muted-foreground">{upiId}</Text>
+              </Card>
+            )}
+            {online && upiError && (
+              <Card className="gap-2">
+                <Text className="text-sm text-muted-foreground">Could not load UPI payment details.</Text>
+                <Button onPress={refreshUpiId} variant="outline" size="sm">Retry</Button>
+              </Card>
+            )}
+            {!invoice.pendingSync && <InvoiceShare key={invoice.id} invoice={invoice} issuer={issuer}
+              paymentQr={paymentQr} loadingPayment={loadingUpiId} onSent={refresh} />}
           </>
         ) : (
           <Text className="text-muted-foreground text-center">

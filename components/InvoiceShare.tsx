@@ -3,13 +3,17 @@ import { Platform, Text } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { api } from '@/lib/api';
-import { useSession } from '@/lib/auth';
 import { invoiceDocument } from '@/lib/invoice-document';
 import type { InvoiceData } from '@/lib/merchant-data';
 import { shareInvoice } from '@/lib/share-invoice';
 
-export function InvoiceShare({ invoice, onSent }: { invoice: InvoiceData; onSent: () => void }) {
-  const { data: session } = useSession();
+export function InvoiceShare({ invoice, issuer, paymentQr, loadingPayment, onSent }: {
+  invoice: InvoiceData;
+  issuer?: string;
+  paymentQr: string | null;
+  loadingPayment: boolean;
+  onSent: () => void;
+}) {
   const [pending, setPending] = useState<'share' | 'sent'>();
   const [offered, setOffered] = useState(false);
   const [error, setError] = useState<string>();
@@ -20,7 +24,7 @@ export function InvoiceShare({ invoice, onSent }: { invoice: InvoiceData; onSent
     setError(undefined);
     setOffered(false);
     try {
-      await shareInvoice(invoiceDocument(invoice, session?.user.name), invoice.invoiceNumber);
+      await shareInvoice(invoiceDocument(invoice, issuer, paymentQr), invoice.invoiceNumber);
       setOffered(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open invoice sharing.');
@@ -50,7 +54,7 @@ export function InvoiceShare({ invoice, onSent }: { invoice: InvoiceData; onSent
           ? 'Choose Save as PDF in the print dialog, then attach the file in WhatsApp or another app.'
           : 'Choose WhatsApp or another app from your phone’s share sheet to send the PDF.'}
       </Text>
-      <Button onPress={handleShare} loading={pending === 'share'} disabled={pending === 'sent'}>
+      <Button onPress={handleShare} loading={pending === 'share' || loadingPayment} disabled={pending === 'sent'}>
         {web ? 'Print / Save as PDF' : 'Share invoice PDF'}
       </Button>
       {offered && invoice.status === 'unsent' && (

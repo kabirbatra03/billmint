@@ -178,7 +178,7 @@ export async function POST(request: Request) {
         placeOfSupply: supply,
         total,
         ...payment,
-        metadata: { discountPercent, discountAmount },
+        metadata: { discountPercent, discountAmount, paymentTracked: true },
       }).run();
       tx.insert(invoiceItems).values(lineItems.map(({ taxRate, ...line }) => ({
         ...line,
