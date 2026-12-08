@@ -56,7 +56,7 @@ const belowHundred = String.raw`(?:${tensAndUnits}|${smallNumbers.join('|')})\b`
 const belowThousand = String.raw`(?:(?:${oneToNine})\s+hundred\b(?:(?:\s+and)?\s+${belowHundred})?|${belowHundred})`;
 const spokenNumber = String.raw`(?:${belowThousand}\s+thousand\b(?:(?:\s+and)?\s+${belowThousand})?|(?:${oneToNine})\s+${tensAndUnits}|${belowThousand})`;
 
-function spokenNumberValue(words: string) {
+function spokenNumberValue(words: string): number {
   const parts = words.toLowerCase().split(/[-\s]+/);
   const leadingUnit = smallNumbers.indexOf(parts[0]);
   if (leadingUnit > 0 && leadingUnit < 10 && tens.includes(parts[1])) {
