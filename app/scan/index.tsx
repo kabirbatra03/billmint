@@ -15,6 +15,7 @@ import { useProducts, type CatalogProduct } from '@/lib/merchant-data';
 import { stageProductPhoto } from '@/lib/product-photo-draft';
 import { photoUri, type PhotoMatch, type ProductPhoto } from '@/lib/product-vision';
 import { useCartStore } from '@/store/cartStore';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 export default function ScanScreen() {
   const insets = useSafeAreaInsets();
@@ -55,6 +56,7 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
   onClose: () => void;
   onBarcode: () => void;
 }) {
+  const { t } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -90,7 +92,7 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
       await action(controller.signal);
     } catch (error) {
       if (!controller.signal.aborted) {
-        setError(error instanceof Error ? error.message : 'Something went wrong. Try again.');
+        setError(error instanceof Error ? error.message : t('Something went wrong. Try again.'));
       }
     } finally {
       if (operation.current === controller) {
@@ -112,7 +114,7 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
     const view = camera.current;
     void run(async (signal) => {
       const picture = await view.takePictureAsync({ quality: 0.65 });
-      if (!picture) throw new Error('Could not take a photo. Try again.');
+      if (!picture) throw new Error(t('Could not take a photo. Try again.'));
       const captured = await captureProductPhoto(picture, signal);
       if (!captured || signal.aborted) return;
       setPhoto(captured);
@@ -161,7 +163,7 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
       const { items, addItem } = useCartStore.getState();
       const line = photoMatchCartLine(product, variant, items, cachedVariant);
       if (!line) {
-        setError(`${product.name} is out of stock.`);
+        setError(t('{name} is out of stock.', { name: product.name }));
         return;
       }
       addItem(line);
@@ -172,11 +174,11 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
   return (
     <View className="flex-1">
       <View className="flex-row items-center justify-between px-4 py-3">
-        <Pressable accessibilityRole="button" accessibilityLabel="Close scanner" onPress={onClose}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Close scanner')} onPress={onClose}
           className="w-10 h-10 rounded-full bg-black/40 items-center justify-center">
           <Close size={20} color="#fff" />
         </Pressable>
-        <Text className="text-white font-semibold">{attach ? 'Product Photo' : 'Scan Product'}</Text>
+        <Text className="text-white font-semibold">{attach ? t('Product Photo') : t('Scan Product')}</Text>
         <View className="w-10" />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}>
@@ -184,19 +186,19 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
           <View className="self-center flex-row rounded-full bg-white p-1">
             <View className="flex-row items-center px-5 py-2 rounded-full gap-2 bg-foreground">
               <Camera size={16} color="#fff" />
-              <Text className="text-sm font-semibold text-white">Photo</Text>
+              <Text className="text-sm font-semibold text-white">{t('Photo')}</Text>
             </View>
             <Pressable accessibilityRole="button" disabled={busy} onPress={onBarcode}
               className="flex-row items-center px-5 py-2 rounded-full gap-2">
               <Barcode size={16} color="#0f172a" />
-              <Text className="text-sm font-semibold text-foreground">Barcode</Text>
+              <Text className="text-sm font-semibold text-foreground">{t('Barcode')}</Text>
             </Pressable>
           </View>
         )}
 
         <View className={`mx-4 mt-4 rounded-3xl overflow-hidden bg-[#1e293b] items-center justify-center ${photo ? 'h-40' : 'aspect-square'}`}>
           {photo ? (
-            <Image accessibilityLabel="Captured product photo" source={{ uri: photoUri(photo.jpeg) }}
+            <Image accessibilityLabel={t('Captured product photo')} source={{ uri: photoUri(photo.jpeg) }}
               style={StyleSheet.absoluteFill} resizeMode="contain" />
           ) : permission?.granted && !cameraError && focused ? (
             <>
@@ -208,16 +210,14 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
             <View className="items-center gap-3 px-6">
               <Camera size={32} color="#fff" />
               <Text className="text-white text-center">
-                {cameraError ? 'Could not open the camera.'
-                  : permission && !permission.canAskAgain ? 'Allow camera access in your device settings.'
-                    : 'Allow camera access to take a product photo.'}
+                {cameraError ? t('Could not open the camera.')
+                  : permission && !permission.canAskAgain ? t('Allow camera access in your device settings.')
+                    : t('Allow camera access to take a product photo.')}
               </Text>
               {cameraError ? (
-                <Button size="sm" onPress={() => { setReady(false); setCameraError(false); }}>Retry camera</Button>
+                <Button size="sm" onPress={() => { setReady(false); setCameraError(false); }}>{t('Retry camera')}</Button>
               ) : permission?.canAskAgain && !permission.granted ? (
-                <Button size="sm" onPress={() => void requestPermission().catch(() => setCameraError(true))}>
-                  Allow camera access
-                </Button>
+                <Button size="sm" onPress={() => void requestPermission().catch(() => setCameraError(true))}>{t('Allow camera access')}</Button>
               ) : null}
             </View>
           )}
@@ -227,24 +227,24 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
           {error !== '' && <Text accessibilityLiveRegion="polite" className="text-white">{error}</Text>}
           {!photo ? (
             <>
-              <Text className="text-white text-center">Center one item in the frame with good lighting.</Text>
-              <Button loading={busy} disabled={!ready || cameraError || !owner} onPress={takePhoto}>Take Photo</Button>
+              <Text className="text-white text-center">{t('Center one item in the frame with good lighting.')}</Text>
+              <Button loading={busy} disabled={!ready || cameraError || !owner} onPress={takePhoto}>{t('Take Photo')}</Button>
             </>
           ) : (
             <>
               {attach ? (
-                <Button onPress={usePhoto} loading={busy}>{productId ? 'Save product photo' : 'Use this photo'}</Button>
+                <Button onPress={usePhoto} loading={busy}>{productId ? t('Save product photo') : t('Use this photo')}</Button>
               ) : matches ? (
                 <>
                   <Text accessibilityLiveRegion="polite" className="text-white text-lg font-semibold">
-                    {matches.length ? 'Possible matches' : 'No matching items found'}
+                    {matches.length ? t('Possible matches') : t('No matching items found')}
                   </Text>
                   {matches.length > 0 && (
-                    <Text className="text-white/80">Check the photo and name, then tap the correct item to bill it.</Text>
+                    <Text className="text-white/80">{t('Check the photo and name, then tap the correct item to bill it.')}</Text>
                   )}
-                  {busy && <Text accessibilityLiveRegion="polite" className="text-white">Checking the current item price…</Text>}
+                  {busy && <Text accessibilityLiveRegion="polite" className="text-white">{t('Checking the current item price…')}</Text>}
                   {matches.map((match) => (
-                    <Pressable key={match.id} disabled={busy} accessibilityRole="button" accessibilityLabel={`Bill ${match.name}, ${match.sku}`}
+                    <Pressable key={match.id} disabled={busy} accessibilityRole="button" accessibilityLabel={t('Bill {name}, {sku}', { name: match.name, sku: match.sku })}
                       onPress={() => billMatch(match)} className="rounded-2xl bg-card p-3 flex-row gap-3 items-center">
                       <Image source={{ uri: photoUri(match.jpeg) }} className="w-14 h-14 rounded-lg" />
                       <View className="flex-1">
@@ -253,20 +253,20 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
                       </View>
                     </Pressable>
                   ))}
-                  <Button disabled={busy} onPress={usePhoto}>Add as new item</Button>
+                  <Button disabled={busy} onPress={usePhoto}>{t('Add as new item')}</Button>
                 </>
               ) : busy ? (
-                <Text accessibilityLiveRegion="polite" className="text-white text-center">Looking for items in your shop…</Text>
+                <Text accessibilityLiveRegion="polite" className="text-white text-center">{t('Looking for items in your shop…')}</Text>
               ) : (
-                <Button onPress={() => void run((signal) => findMatches(photo, signal))}>Retry matching</Button>
+                <Button onPress={() => void run((signal) => findMatches(photo, signal))}>{t('Retry matching')}</Button>
               )}
-              <Button variant="outline" disabled={busy} onPress={retake}>Retake photo</Button>
+              <Button variant="outline" disabled={busy} onPress={retake}>{t('Retake photo')}</Button>
             </>
           )}
           {!attach && (
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => router.push('/scan/matches')}
               className="self-center p-2">
-              <Text className="text-white text-base font-medium">Search by name instead →</Text>
+              <Text className="text-white text-base font-medium">{t('Search by name instead →')}</Text>
             </Pressable>
           )}
         </View>

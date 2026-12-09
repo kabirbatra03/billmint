@@ -16,8 +16,11 @@ import { invoiceGstRows } from '@/lib/gst';
 import { useInvoice, useShopUpiId } from '@/lib/merchant-data';
 import { invoiceUpiPaymentUri } from '@/lib/upi';
 import { upiQrSvg } from '@/lib/upi-qr';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { formatDate } from '@/lib/i18n';
 
 export default function InvoiceSuccessScreen() {
+  const { language, t } = useLanguage();
   const router = useRouter();
   const { id, source } = useLocalSearchParams<{ id?: string; source?: string }>();
   const { data: invoice, error, loading, refresh } = useInvoice(id);
@@ -35,7 +38,7 @@ export default function InvoiceSuccessScreen() {
 
   return (
     <ScreenWrapper className="bg-background">
-      <Header title="Saved Invoice" onBack={source === 'history' ? undefined : handleBackHome} />
+      <Header title={t('Saved Invoice')} onBack={source === 'history' ? undefined : handleBackHome} />
 
       <View className="px-4 py-6 gap-4">
         {invoice ? (
@@ -48,12 +51,12 @@ export default function InvoiceSuccessScreen() {
                 {invoice.invoiceNumber}
               </Text>
               {invoice.pendingSync
-                ? <Text className="text-amber-900">Saved on this device · Not synced</Text>
+                ? <Text className="text-amber-900">{t('Saved on this device · Not synced')}</Text>
                 : <InvoiceStatusBadge status={invoice.status} className="self-center" />}
               {invoice.pendingSyncError && <Text className="text-center text-destructive">{invoice.pendingSyncError}</Text>}
-              <Text className="text-base text-muted-foreground">{invoice.customer?.name ?? 'Walk-in customer'}</Text>
+              <Text className="text-base text-muted-foreground">{invoice.customer?.name ?? t('Walk-in customer')}</Text>
               <Text className="text-muted-foreground text-sm">
-                {new Date(invoice.issueDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                {formatDate(language, new Date(invoice.issueDate), { day: 'numeric', month: 'short', year: 'numeric' })}
               </Text>
             </Card>
 
@@ -74,12 +77,12 @@ export default function InvoiceSuccessScreen() {
               })}
               <View className="gap-1 border-t border-border pt-3">
                 <View className="flex-row justify-between">
-                  <Text className="text-muted-foreground">Subtotal</Text>
+                  <Text className="text-muted-foreground">{t('Subtotal')}</Text>
                   <Text className="text-foreground">{formatCurrency(invoice.subtotal)}</Text>
                 </View>
                 {typeof invoice.metadata?.discountAmount === 'number' && invoice.metadata.discountAmount > 0 && (
                   <View className="flex-row justify-between">
-                    <Text className="text-muted-foreground">Discount</Text>
+                    <Text className="text-muted-foreground">{t('Discount')}</Text>
                     <Text className="text-foreground">−{formatCurrency(invoice.metadata.discountAmount)}</Text>
                   </View>
                 )}
@@ -91,17 +94,17 @@ export default function InvoiceSuccessScreen() {
                 ))}
               </View>
               <View className="flex-row justify-between border-t border-border pt-3">
-                <Text className="text-foreground font-bold">Total</Text>
+                <Text className="text-foreground font-bold">{t('Total')}</Text>
                 <Text className="text-primary text-xl font-bold">{formatCurrency(invoice.total)}</Text>
               </View>
               {Boolean(invoice.balanceDue) && (
                 <>
                   <View className="flex-row justify-between">
-                    <Text className="text-muted-foreground">Paid</Text>
+                    <Text className="text-muted-foreground">{t('Paid')}</Text>
                     <Text className="text-foreground">{formatCurrency(invoice.paidAmount ?? 0)}</Text>
                   </View>
                   <View className="flex-row justify-between">
-                    <Text className="font-semibold text-foreground">Udhaar balance due</Text>
+                    <Text className="font-semibold text-foreground">{t('Udhaar balance due')}</Text>
                     <Text className="font-semibold text-primary">{formatCurrency(invoice.balanceDue ?? 0)}</Text>
                   </View>
                 </>
@@ -109,8 +112,8 @@ export default function InvoiceSuccessScreen() {
             </Card>
             {paymentQr && (
               <Card className="items-center gap-2">
-                <Text className="font-semibold text-foreground">Scan to pay with UPI</Text>
-                <View accessible accessibilityRole="image" accessibilityLabel={`UPI payment QR code for invoice ${invoice.invoiceNumber}`}>
+                <Text className="font-semibold text-foreground">{t('Scan to pay with UPI')}</Text>
+                <View accessible accessibilityRole="image" accessibilityLabel={t('UPI payment QR code for invoice {invoiceNumber}', { invoiceNumber: invoice.invoiceNumber })}>
                   <SvgXml xml={paymentQr} override={{ width: 200, height: 200 }} />
                 </View>
                 <Text className="text-center text-muted-foreground">{upiId}</Text>
@@ -118,8 +121,8 @@ export default function InvoiceSuccessScreen() {
             )}
             {online && upiError && (
               <Card className="gap-2">
-                <Text className="text-sm text-muted-foreground">Could not load UPI payment details.</Text>
-                <Button onPress={refreshUpiId} variant="outline" size="sm">Retry</Button>
+                <Text className="text-sm text-muted-foreground">{t('Could not load UPI payment details.')}</Text>
+                <Button onPress={refreshUpiId} variant="outline" size="sm">{t('Retry')}</Button>
               </Card>
             )}
             {!invoice.pendingSync && <InvoiceShare key={invoice.id} invoice={invoice} issuer={issuer}
@@ -127,10 +130,10 @@ export default function InvoiceSuccessScreen() {
           </>
         ) : (
           <Text className="text-muted-foreground text-center">
-            {error ?? (loading ? 'Loading invoice…' : 'Invoice not found.')}
+            {error ?? (loading ? t('Loading invoice…') : t('Invoice not found.'))}
           </Text>
         )}
-        <Button onPress={handleBackHome} variant="success" size="lg">Back to Home</Button>
+        <Button onPress={handleBackHome} variant="success" size="lg">{t('Back to Home')}</Button>
       </View>
     </ScreenWrapper>
   );

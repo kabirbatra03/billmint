@@ -12,6 +12,7 @@ import { signIn, useSession } from '@/lib/auth';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { User, Lock, Eye, EyeOff } from '@/components/ui/icons';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function PasswordInput({
   value,
@@ -42,6 +43,7 @@ function PasswordInput({
 }
 
 export default function SignInScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { refetch } = useSession();
   const [email, setEmail] = useState('');
@@ -51,7 +53,7 @@ export default function SignInScreen() {
 
   const handleSignIn = async () => {
     if (!email.trim() || !password) {
-      setError('Please enter your email and password.');
+      setError(t('Please enter your email and password.'));
       return;
     }
     setLoading(true);
@@ -63,12 +65,12 @@ export default function SignInScreen() {
         fetchOptions: { disableSignal: true },
       });
       if (result.error) {
-        setError(result.error.message ?? 'Sign in failed. Please try again.');
+        setError(result.error.message ?? t('Sign in failed. Please try again.'));
       } else {
         await refetch();
       }
     } catch (err: any) {
-      setError(err?.message ?? 'Something went wrong. Please try again.');
+      setError(err?.message ?? t('Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -88,15 +90,15 @@ export default function SignInScreen() {
               <Text className="text-primary-foreground text-3xl font-bold">B</Text>
             </View>
             <View className="items-center gap-1">
-              <Text className="text-2xl font-bold text-foreground">Welcome back</Text>
-              <Text className="text-sm text-muted-foreground">Sign in to your BillMint account</Text>
+              <Text className="text-2xl font-bold text-foreground">{t('Welcome back')}</Text>
+              <Text className="text-sm text-muted-foreground">{t('Sign in to your BillMint account')}</Text>
             </View>
           </View>
 
           {/* Form */}
           <View className="gap-4">
             <Input
-              label="Email"
+              label={t('Email')}
               placeholder="you@example.com"
               value={email}
               onChangeText={setEmail}
@@ -107,10 +109,10 @@ export default function SignInScreen() {
             <View className="gap-2">
               <PasswordInput value={password} onChangeText={setPassword} />
               <Pressable
-                onPress={() => alert('Forgot password flow coming soon.')}
+                onPress={() => alert(t('Forgot password flow coming soon.'))}
                 className="self-end"
               >
-                <Text className="text-sm text-primary font-medium">Forgot password?</Text>
+                <Text className="text-sm text-primary font-medium">{t('Forgot password?')}</Text>
               </Pressable>
             </View>
 
@@ -118,9 +120,7 @@ export default function SignInScreen() {
               <Text className="text-sm text-destructive text-center">{error}</Text>
             )}
 
-            <Button onPress={handleSignIn} loading={loading} size="lg" className="w-full">
-              Sign In
-            </Button>
+            <Button onPress={handleSignIn} loading={loading} size="lg" className="w-full">{t('Sign In')}</Button>
           </View>
 
           {/* Footer */}
@@ -128,9 +128,7 @@ export default function SignInScreen() {
             onPress={() => router.push('/(auth)/sign-up')}
             className="self-center"
           >
-            <Text className="text-sm text-muted-foreground">
-              New to BillMint?{' '}
-              <Text className="text-primary font-semibold">Create account</Text>
+            <Text className="text-sm text-muted-foreground">{t('New to BillMint?')}{' '}<Text className="text-primary font-semibold">{t('Create account')}</Text>
             </Text>
           </Pressable>
         </View>

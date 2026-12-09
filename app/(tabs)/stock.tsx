@@ -9,6 +9,7 @@ import { colors } from '@/constants/colors';
 import { calculateMargin, categories, formatCurrency, type Category } from '@/constants/catalog';
 import { catalogSummary, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function SummaryPill({
   label,
@@ -57,6 +58,7 @@ function CategoryChip({
 }
 
 export default function StockScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { data, error, loading } = useProducts();
   const products = useMemo(() => (data ?? []).map(catalogSummary), [data]);
@@ -88,7 +90,7 @@ export default function StockScreen() {
       <View className="px-4 pt-2 pb-6 gap-4">
         {/* Header */}
         <View className="flex-row items-center justify-between">
-          <Text className="text-2xl font-bold text-foreground">Stock</Text>
+          <Text className="text-2xl font-bold text-foreground">{t('Stock')}</Text>
           <Pressable
             onPress={() => router.push('/inventory/add' as any)}
             className="w-10 h-10 rounded-full bg-primary items-center justify-center active:opacity-90"
@@ -97,26 +99,24 @@ export default function StockScreen() {
           </Pressable>
         </View>
 
-        <Button variant="outline" onPress={() => router.push('/inventory/supplier-bill')}>
-          Scan supplier bill
-        </Button>
+        <Button variant="outline" onPress={() => router.push('/inventory/supplier-bill')}>{t('Scan supplier bill')}</Button>
 
         {/* Summary Pills */}
         <View className="flex-row gap-3">
           <SummaryPill
-            label="Total SKUs"
+            label={t('Total SKUs')}
             value={String(totalSkus)}
             textColor={colors.light.primary}
             bgColor={colors.light.primaryLight}
           />
           <SummaryPill
-            label="Stock Value"
+            label={t('Stock Value')}
             value={formatCurrency(stockValue)}
             textColor={colors.light.success}
             bgColor={colors.light.successLight}
           />
           <SummaryPill
-            label="Low Stock"
+            label={t('Low Stock')}
             value={String(lowStockCount)}
             textColor={colors.light.destructive}
             bgColor={colors.light.destructiveLight}
@@ -126,7 +126,7 @@ export default function StockScreen() {
         {/* Search */}
         <Input
           variant="search"
-          placeholder="Search products..."
+          placeholder={t('Search products...')}
           value={search}
           onChangeText={setSearch}
           leftIcon={<Search size={20} color={colors.light.mutedForeground} />}
@@ -141,7 +141,7 @@ export default function StockScreen() {
           {categories.map((category) => (
             <CategoryChip
               key={category}
-              label={category}
+              label={t(category)}
               active={activeCategory === category}
               onPress={() => setActiveCategory(category)}
             />
@@ -152,11 +152,13 @@ export default function StockScreen() {
         <View className="gap-3">
           {!filteredProducts.length && (
             <Text className="text-muted-foreground text-center py-6">
-              {error ?? (loading ? 'Loading products…' : products.length ? 'No matching products.' : 'No products yet. Add your first item to get started.')}
+              {error ?? (loading ? t('Loading products…') : products.length ? t('No matching products.') : t('No products yet. Add your first item to get started.'))}
             </Text>
           )}
           {filteredProducts.map((product) => {
             const margin = calculateMargin(product.costPrice, product.sellingPrice);
+            const category = categories.find((option) => option === product.category);
+            const categoryLabel = category ? t(category) : product.category;
             return (
               <Pressable
                 key={product.id}
@@ -174,15 +176,11 @@ export default function StockScreen() {
                           {product.name}
                         </Text>
                         <View className="flex-row items-center gap-1">
-                          <Text className="text-sm font-semibold text-success">
-                            {product.stockQty} pcs
-                          </Text>
+                          <Text className="text-sm font-semibold text-success">{t('{stockQty} pcs', { stockQty: product.stockQty })}</Text>
                           <ChevronRight size={16} color={colors.light.mutedForeground} />
                         </View>
                       </View>
-                      <Text className="text-xs text-muted-foreground">
-                        {product.sku} · {product.category} · {product.sizes.length} sizes
-                      </Text>
+                      <Text className="text-xs text-muted-foreground">{t('{sku} · {category} · {length} sizes', { sku: product.sku, category: categoryLabel, length: product.sizes.length })}</Text>
                       <View className="flex-row flex-wrap gap-1 mt-1">
                         {product.variants.map((variant) => (
                           <View
@@ -201,39 +199,37 @@ export default function StockScreen() {
                   <View className="flex-row items-center justify-between pt-3 border-t border-border">
                     <View className="flex-row gap-6">
                       <View>
-                        <Text className="text-xs text-muted-foreground">Cost</Text>
+                        <Text className="text-xs text-muted-foreground">{t('Cost')}</Text>
                         <Text className="text-sm font-semibold text-foreground">
                           {formatCurrency(product.costPrice)}
                         </Text>
                       </View>
                       <View>
-                        <Text className="text-xs text-muted-foreground">Sell</Text>
+                        <Text className="text-xs text-muted-foreground">{t('Sell')}</Text>
                         <Text className="text-sm font-semibold text-foreground">
                           {formatCurrency(product.sellingPrice)}
                         </Text>
                       </View>
                       <View>
-                        <Text className="text-xs text-muted-foreground">Margin</Text>
+                        <Text className="text-xs text-muted-foreground">{t('Margin')}</Text>
                         <Text className="text-sm font-semibold text-success">+{margin}%</Text>
                       </View>
                     </View>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Edit ${product.name}`}
+                      accessibilityLabel={t('Edit {name}', { name: product.name })}
                       onPress={() => router.push({ pathname: '/inventory/edit', params: { id: product.id } } as any)}
                       hitSlop={8}
                       className="px-4 py-2 rounded-full bg-primary-light active:opacity-80"
                     >
-                      <Text className="text-sm font-semibold text-primary">Edit stock</Text>
+                      <Text className="text-sm font-semibold text-primary">{t('Edit stock')}</Text>
                     </Pressable>
                   </View>
 
                   {product.lowStock && (
                     <View className="flex-row items-center gap-2 bg-destructive-light px-3 py-2 rounded-xl">
                       <Warning size={16} color={colors.light.destructive} />
-                      <Text className="text-destructive text-xs font-semibold">
-                        Low stock — reorder soon
-                      </Text>
+                      <Text className="text-destructive text-xs font-semibold">{t('Low stock — reorder soon')}</Text>
                     </View>
                   )}
                 </View>

@@ -10,6 +10,7 @@ import { barcodeMatches } from '@/lib/barcode';
 import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 const barcodeScannerSettings: BarcodeSettings = {
   barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'qr'],
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
+  const { t } = useLanguage();
   const router = useRouter();
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
@@ -110,13 +112,13 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
     const inCart = variant ? variantCartQuantity(items, variant) : 0;
     const label = variant && variant.name !== 'Default' ? `${product.name} (${variant.name})` : product.name;
     if (!variant || variantStock(variant) <= inCart) {
-      setNotice(`${label} is out of stock.`);
+      setNotice(t('{label} is out of stock.', { label }));
       return;
     }
 
     addItem(cartLine(catalogSummary(product), variant, 1));
     setHasAdded(true);
-    setNotice(`Added ${label} — ${inCart + 1} in cart`);
+    setNotice(t('Added {label} — {value2} in cart', { label, value2: inCart + 1 }));
   }
 
   function scanAgain() {
@@ -127,10 +129,10 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
   return (
     <View className="flex-1 bg-[#0f172a]">
       <View className="flex-row items-center justify-between px-4 py-3">
-        <Pressable accessibilityRole="button" accessibilityLabel="Close scanner" onPress={onClose} className="w-10 h-10 rounded-full bg-black/40 items-center justify-center">
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Close scanner')} onPress={onClose} className="w-10 h-10 rounded-full bg-black/40 items-center justify-center">
           <Close size={20} color="#fff" />
         </Pressable>
-        <Text className="text-white font-semibold">{captureSku ? 'Scan SKU' : 'Scan Product'}</Text>
+        <Text className="text-white font-semibold">{captureSku ? t('Scan SKU') : t('Scan Product')}</Text>
         <View className="w-10" />
       </View>
 
@@ -139,11 +141,11 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
           <View className="self-center flex-row rounded-full bg-white p-1">
             <Pressable accessibilityRole="button" onPress={onPhoto} className="flex-row items-center px-5 py-2 rounded-full gap-2">
               <Camera size={16} color="#0f172a" />
-              <Text className="text-sm font-semibold text-foreground">Photo</Text>
+              <Text className="text-sm font-semibold text-foreground">{t('Photo')}</Text>
             </Pressable>
             <View className="flex-row items-center px-5 py-2 rounded-full gap-2 bg-foreground">
               <Barcode size={16} color="#fff" />
-              <Text className="text-sm font-semibold text-white">Barcode</Text>
+              <Text className="text-sm font-semibold text-white">{t('Barcode')}</Text>
             </View>
           </View>
         )}
@@ -162,7 +164,7 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
               <View pointerEvents="none" className="w-56 h-28 rounded-2xl border-2 border-white" />
               {Platform.OS !== 'web' && (
                 <Pressable accessibilityRole="button" onPress={() => setTorch((value) => !value)} className="absolute right-3 top-3 rounded-full bg-black/60 px-3 py-2">
-                  <Text className="text-white text-sm font-medium">{torch ? 'Turn torch off' : 'Turn torch on'}</Text>
+                  <Text className="text-white text-sm font-medium">{torch ? t('Turn torch off') : t('Turn torch on')}</Text>
                 </Pressable>
               )}
             </>
@@ -171,23 +173,23 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
               <Barcode size={32} color="#fff" />
               <Text className="text-white text-center">
                 {cameraError
-                  ? 'Camera unavailable. Enter the code manually instead.'
+                  ? t('Camera unavailable. Enter the code manually instead.')
                   : permission?.status === 'denied'
-                    ? 'Camera access denied. Allow camera access in settings or enter the code manually.'
-                    : 'Allow camera access to scan a product barcode.'}
+                    ? t('Camera access denied. Allow camera access in settings or enter the code manually.')
+                    : t('Allow camera access to scan a product barcode.')}
               </Text>
               {!cameraError && permission?.canAskAgain && (
-                <Button variant="outline" size="sm" onPress={enableCamera}>Allow camera access</Button>
+                <Button variant="outline" size="sm" onPress={enableCamera}>{t('Allow camera access')}</Button>
               )}
             </View>
           )}
         </View>
 
         <View className="px-4 pt-4 gap-3">
-          {showCamera && <Text className="text-white text-center">Align the barcode inside the frame</Text>}
+          {showCamera && <Text className="text-white text-center">{t('Align the barcode inside the frame')}</Text>}
           {!captureSku && (error || loading) && (
             <Text accessibilityLiveRegion="polite" className="text-white">
-              {error ? `Could not load products: ${error}` : 'Loading products…'}
+              {error ? t('Could not load products: {error}', { error }) : t('Loading products…')}
             </Text>
           )}
           {notice !== '' && (
@@ -195,15 +197,15 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
           )}
           {unknownCode ? (
             <View className="rounded-2xl bg-card p-4 gap-3">
-              <Text accessibilityLiveRegion="polite" className="text-foreground font-semibold">No product with code {unknownCode}</Text>
-              <Button onPress={() => router.push({ pathname: '/inventory/add', params: { sku: unknownCode } })}>Add as new item</Button>
-              <Button variant="outline" onPress={scanAgain}>Scan again</Button>
+              <Text accessibilityLiveRegion="polite" className="text-foreground font-semibold">{t('No product with code {unknownCode}', { unknownCode })}</Text>
+              <Button onPress={() => router.push({ pathname: '/inventory/add', params: { sku: unknownCode } })}>{t('Add as new item')}</Button>
+              <Button variant="outline" onPress={scanAgain}>{t('Scan again')}</Button>
             </View>
           ) : (
             <View className="flex-row items-center gap-2">
               <Input
-                accessibilityLabel="Enter code manually"
-                placeholder="Enter code manually"
+                accessibilityLabel={t('Enter code manually')}
+                placeholder={t('Enter code manually')}
                 value={codeInput}
                 onChangeText={setCodeInput}
                 onSubmitEditing={() => handleCode(codeInput)}
@@ -212,13 +214,13 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
                 returnKeyType="go"
                 containerClassName="flex-1"
               />
-              <Button disabled={!codeInput.trim() || !canRead} onPress={() => handleCode(codeInput)}>Submit</Button>
+              <Button disabled={!codeInput.trim() || !canRead} onPress={() => handleCode(codeInput)}>{t('Submit')}</Button>
             </View>
           )}
-          {hasAdded && <Button variant="outline" onPress={() => router.dismissTo('/(tabs)/cart')}>View cart</Button>}
+          {hasAdded && <Button variant="outline" onPress={() => router.dismissTo('/(tabs)/cart')}>{t('View cart')}</Button>}
           {!captureSku && (
             <Pressable accessibilityRole="button" onPress={() => router.push('/scan/matches')} className="self-center p-2">
-              <Text className="text-white text-base font-medium">Search by name instead →</Text>
+              <Text className="text-white text-base font-medium">{t('Search by name instead →')}</Text>
             </Pressable>
           )}
         </View>

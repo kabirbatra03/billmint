@@ -3,6 +3,7 @@ import { View, Text, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Stock, Scan, Cart, More } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function TabBarIcon({
   name,
@@ -18,7 +19,7 @@ function TabBarIcon({
     <View className="items-center justify-center gap-1 pt-2">
       <Icon size={22} color={color} />
       <Text
-        className="text-[11px] font-medium"
+        className="text-center text-[11px] font-medium"
         style={{ color }}
       >
         {name}
@@ -58,9 +59,9 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
             <Pressable
               key={route.key}
               accessibilityRole="button"
-              accessibilityLabel="Scan"
+              accessibilityLabel={label}
               onPress={() => router.push('/scan')}
-              className="items-center justify-center"
+              className="flex-1 items-center justify-center"
             >
               <View
                 className="w-14 h-14 rounded-full items-center justify-center shadow-lg"
@@ -69,11 +70,9 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
                 <Scan size={26} color="#fff" />
               </View>
               <Text
-                className="text-xs mt-1"
+                className="mt-1 text-center text-[11px]"
                 style={{ color: isFocused ? colors.light.primary : colors.light.mutedForeground }}
-              >
-                Scan
-              </Text>
+              >{label}</Text>
             </Pressable>
           );
         }
@@ -81,6 +80,9 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
         return (
           <Pressable
             key={route.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isFocused }}
+            accessibilityLabel={label}
             onPress={onPress}
             className="flex-1 items-center justify-center"
           >
@@ -95,6 +97,7 @@ function CustomTabBar({ state, descriptors, navigation }: any) {
 }
 
 export default function TabsLayout() {
+  const { t } = useLanguage();
   return (
     <Tabs
       tabBar={(props) => <CustomTabBar {...props} />}
@@ -105,43 +108,43 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: t('Home'),
           tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIcon name="Home" Icon={Home} focused={focused} />
+            <TabBarIcon name={t('Home')} Icon={Home} focused={focused} />
           ),
         }}
       />
       <Tabs.Screen
         name="stock"
         options={{
-          title: 'Stock',
+          title: t('Stock'),
           tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIcon name="Stock" Icon={Stock} focused={focused} />
+            <TabBarIcon name={t('Stock')} Icon={Stock} focused={focused} />
           ),
         }}
       />
       <Tabs.Screen
         name="scan"
         options={{
-          title: 'Scan',
+          title: t('Scan'),
           tabBarIcon: ({ color, size }) => <Scan size={size} color={color as string} />,
         }}
       />
       <Tabs.Screen
         name="cart"
         options={{
-          title: 'Cart',
+          title: t('Cart'),
           tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIcon name="Cart" Icon={Cart} focused={focused} />
+            <TabBarIcon name={t('Cart')} Icon={Cart} focused={focused} />
           ),
         }}
       />
       <Tabs.Screen
         name="more"
         options={{
-          title: 'More',
+          title: t('More'),
           tabBarIcon: ({ color, size, focused }) => (
-            <TabBarIcon name="More" Icon={More} focused={focused} />
+            <TabBarIcon name={t('More')} Icon={More} focused={focused} />
           ),
         }}
       />

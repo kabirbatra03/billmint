@@ -11,12 +11,12 @@ import { api } from '@/lib/api';
 import { useBillingSession } from '@/lib/billing-session';
 import { useUdhaarLedger } from '@/lib/merchant-data';
 import { parsePaymentAmount, reminderMessage, reminderPhone, reminderUrl } from '@/lib/udhaar';
-
-function displayDate(value: string) {
-  return new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-}
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { formatDate } from '@/lib/i18n';
 
 export default function UdhaarCustomerScreen() {
+  const { language, t } = useLanguage();
+  const displayDate = (value: string) => formatDate(language, new Date(value), { day: 'numeric', month: 'short', year: 'numeric' });
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { owner, online } = useBillingSession();
@@ -45,9 +45,9 @@ export default function UdhaarCustomerScreen() {
         body: JSON.stringify({ amount }),
       });
       setAmountInput('');
-      setPaymentStatus({ message: `Recorded ${formatCurrency(amount)} repayment.` });
+      setPaymentStatus({ message: t('Recorded {amount} repayment.', { amount: formatCurrency(amount) }) });
     } catch (error) {
-      setPaymentStatus({ error: true, message: error instanceof Error ? error.message : 'Could not record repayment.' });
+      setPaymentStatus({ error: true, message: error instanceof Error ? error.message : t('Could not record repayment.') });
     } finally {
       reload();
       submitting.current = false;
@@ -75,52 +75,52 @@ export default function UdhaarCustomerScreen() {
 
   return (
     <ScreenWrapper>
-      <Header title="Customer Udhaar" />
+      <Header title={t('Customer Udhaar')} />
       <View className="gap-4 px-4 py-4">
         {paymentStatus && <Text accessibilityLiveRegion="polite"
           className={paymentStatus.error ? 'text-destructive' : 'text-primary'}>{paymentStatus.message}</Text>}
-        {!online ? <Text className="text-muted-foreground">Reconnect to view this balance or record a repayment.</Text>
+        {!online ? <Text className="text-muted-foreground">{t('Reconnect to view this balance or record a repayment.')}</Text>
           : ledger ? (
             <>
               <Card className="gap-1">
                 <Text className="text-lg font-bold text-foreground">{ledger.customer.name}</Text>
                 {ledger.customer.phone && <Text className="text-muted-foreground">{ledger.customer.phone}</Text>}
-                <Text className="mt-3 text-sm text-muted-foreground">Balance due</Text>
+                <Text className="mt-3 text-sm text-muted-foreground">{t('Balance due')}</Text>
                 <Text className="text-3xl font-bold text-primary">{formatCurrency(ledger.balanceDue)}</Text>
               </Card>
 
               {ledger.balanceDue > 0 && (
                 <>
                   <Card className="gap-3">
-                    <Text className="text-lg font-bold text-foreground">Record repayment</Text>
-                    <Text className="text-sm text-muted-foreground">Applied to the oldest outstanding bills first.</Text>
-                    <Input label="Repayment amount (₹)" accessibilityLabel="Repayment amount" placeholder="0.00"
+                    <Text className="text-lg font-bold text-foreground">{t('Record repayment')}</Text>
+                    <Text className="text-sm text-muted-foreground">{t('Applied to the oldest outstanding bills first.')}</Text>
+                    <Input label={t('Repayment amount (₹)')} accessibilityLabel={t('Repayment amount')} placeholder="0.00"
                       keyboardType="decimal-pad" value={amountInput} onChangeText={setAmountInput}
                       onSubmitEditing={recordRepayment} editable={!saving} />
                     {!!amountInput && !validAmount && (
-                      <Text className="text-sm text-destructive">Enter an amount up to {formatCurrency(ledger.balanceDue)}.</Text>
+                      <Text className="text-sm text-destructive">{t('Enter an amount up to {amount}.', { amount: formatCurrency(ledger.balanceDue) })}</Text>
                     )}
-                    <Button disabled={!validAmount || !owner} loading={saving} onPress={recordRepayment}>Record repayment</Button>
+                    <Button disabled={!validAmount || !owner} loading={saving} onPress={recordRepayment}>{t('Record repayment')}</Button>
                   </Card>
 
                   <Card className="gap-3">
-                    <Text className="text-lg font-bold text-foreground">Send payment reminder</Text>
-                    {!phone && <Text className="text-sm text-muted-foreground">No usable phone number. Share the reminder instead.</Text>}
+                    <Text className="text-lg font-bold text-foreground">{t('Send payment reminder')}</Text>
+                    {!phone && <Text className="text-sm text-muted-foreground">{t('No usable phone number. Share the reminder instead.')}</Text>}
                     <View className="flex-row gap-2">
                       <Button className="flex-1" size="sm" variant="outline" disabled={!phone || saving}
                         onPress={() => void sendReminder('whatsapp')}>WhatsApp</Button>
                       <Button className="flex-1" size="sm" variant="outline" disabled={!phone || saving}
                         onPress={() => void sendReminder('sms')}>SMS</Button>
                     </View>
-                    <Button size="sm" variant="outline" disabled={saving} onPress={() => void sendReminder('share')}>Share reminder</Button>
+                    <Button size="sm" variant="outline" disabled={saving} onPress={() => void sendReminder('share')}>{t('Share reminder')}</Button>
                     {showReminder && <Text selectable className="text-foreground">{message}</Text>}
                   </Card>
                 </>
               )}
 
               <Card className="gap-3">
-                <Text className="text-lg font-bold text-foreground">Outstanding invoices</Text>
-                {!ledger.invoices.length && <Text className="text-muted-foreground">All invoices are settled.</Text>}
+                <Text className="text-lg font-bold text-foreground">{t('Outstanding invoices')}</Text>
+                {!ledger.invoices.length && <Text className="text-muted-foreground">{t('All invoices are settled.')}</Text>}
                 {ledger.invoices.map((invoice) => (
                   <View key={invoice.id} className="flex-row items-center justify-between gap-2 border-t border-border pt-3">
                     <View className="flex-1">
@@ -128,15 +128,13 @@ export default function UdhaarCustomerScreen() {
                       <Text className="text-sm text-muted-foreground">{displayDate(invoice.issueDate)}</Text>
                     </View>
                     <Button size="sm" variant="ghost"
-                      onPress={() => router.push({ pathname: '/invoice/success', params: { id: invoice.id, source: 'history' } })}>
-                      {formatCurrency(invoice.balanceDue)} due
-                    </Button>
+                      onPress={() => router.push({ pathname: '/invoice/success', params: { id: invoice.id, source: 'history' } })}>{t('{amount} due', { amount: formatCurrency(invoice.balanceDue) })}</Button>
                   </View>
                 ))}
               </Card>
               <Card className="gap-3">
-                <Text className="text-lg font-bold text-foreground">Repayment history</Text>
-                {!ledger.repayments.length && <Text className="text-muted-foreground">No repayments recorded yet.</Text>}
+                <Text className="text-lg font-bold text-foreground">{t('Repayment history')}</Text>
+                {!ledger.repayments.length && <Text className="text-muted-foreground">{t('No repayments recorded yet.')}</Text>}
                 {ledger.repayments.map((repayment) => (
                   <View key={repayment.id} className="flex-row justify-between border-t border-border pt-3">
                     <Text className="text-muted-foreground">{displayDate(repayment.createdAt)}</Text>
@@ -148,9 +146,9 @@ export default function UdhaarCustomerScreen() {
           ) : error ? (
             <>
               <Text className="text-destructive">{error}</Text>
-              <Button variant="outline" onPress={refresh}>Try again</Button>
+              <Button variant="outline" onPress={refresh}>{t('Try again')}</Button>
             </>
-          ) : <Text className="text-muted-foreground">{loading ? 'Loading customer balance…' : 'Customer not found.'}</Text>}
+          ) : <Text className="text-muted-foreground">{loading ? t('Loading customer balance…') : t('Customer not found.')}</Text>}
       </View>
     </ScreenWrapper>
   );

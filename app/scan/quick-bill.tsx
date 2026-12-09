@@ -10,16 +10,18 @@ import { Badge } from '@/components/ui/Badge';
 import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { invoiceTotals, roundMoney } from '@/lib/money';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 const quickFills = [
   { label: 'Tailoring', price: 500 },
   { label: 'Alteration', price: 150 },
   { label: 'Packaging', price: 50 },
-];
+] as const;
 
 const gstRates = [0, 5, 12, 18, 28];
 
 export default function QuickBillScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
@@ -62,8 +64,8 @@ export default function QuickBillScreen() {
   return (
     <ScreenWrapper scroll={false} className="bg-background">
       <Header
-        title="Instant Bill"
-        right={<Badge variant="warning">Not in inventory</Badge>}
+        title={t('Instant Bill')}
+        right={<Badge variant="warning">{t('Not in inventory')}</Badge>}
       />
 
       <ScrollView
@@ -72,23 +74,21 @@ export default function QuickBillScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View className="bg-warning-light border border-warning/20 rounded-2xl p-4 mb-5">
-          <Text className="text-foreground font-semibold mb-1">When to use this</Text>
-          <Text className="text-muted-foreground text-sm">
-            Bill a one-off item that is not tracked in inventory. No stock will be deducted.
-          </Text>
+          <Text className="text-foreground font-semibold mb-1">{t('When to use this')}</Text>
+          <Text className="text-muted-foreground text-sm">{t('Bill a one-off item that is not tracked in inventory. No stock will be deducted.')}</Text>
         </View>
 
         <View className="mb-5">
-          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">Quick fill</Text>
+          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t('Quick fill')}</Text>
           <View className="flex-row flex-wrap gap-2">
             {quickFills.map((fill) => (
               <Pressable
                 key={fill.label}
-                onPress={() => applyQuickFill(fill.label, fill.price)}
+                onPress={() => applyQuickFill(t(fill.label), fill.price)}
                 className="px-4 py-2 rounded-full border border-border bg-card active:opacity-80"
               >
                 <Text className="text-foreground text-sm font-medium">
-                  {fill.label} {formatCurrency(fill.price)}
+                  {t(fill.label)} {formatCurrency(fill.price)}
                 </Text>
               </Pressable>
             ))}
@@ -97,19 +97,19 @@ export default function QuickBillScreen() {
 
         <View className="gap-4 mb-5">
           <Input
-            label="Item Name"
-            placeholder="e.g. Tailoring"
+            label={t('Item Name')}
+            placeholder={t('e.g. Tailoring')}
             value={itemName}
             onChangeText={setItemName}
           />
           <Input
-            label="Description (optional)"
-            placeholder="Add details..."
+            label={t('Description (optional)')}
+            placeholder={t('Add details...')}
             value={description}
             onChangeText={setDescription}
           />
           <Input
-            label="Unit Price (₹)"
+            label={t('Unit Price (₹)')}
             placeholder="0"
             keyboardType="numeric"
             value={unitPrice}
@@ -118,7 +118,7 @@ export default function QuickBillScreen() {
         </View>
 
         <View className="mb-5">
-          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">Quantity</Text>
+          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t('Quantity')}</Text>
           <View className="flex-row items-center gap-4">
             <Pressable
               onPress={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -137,7 +137,7 @@ export default function QuickBillScreen() {
         </View>
 
         <View className="mb-6">
-          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">GST Rate</Text>
+          <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t('GST Rate')}</Text>
           <View className="flex-row flex-wrap gap-2">
             {gstRates.map((rate) => {
               const active = gstRate === rate;
@@ -161,15 +161,15 @@ export default function QuickBillScreen() {
         {total > 0 && (
           <View className="bg-card border border-border rounded-2xl p-4 mb-6">
             <View className="flex-row justify-between mb-1">
-              <Text className="text-muted-foreground">Subtotal</Text>
+              <Text className="text-muted-foreground">{t('Subtotal')}</Text>
               <Text className="text-foreground font-medium">{formatCurrency(subtotal)}</Text>
             </View>
             <View className="flex-row justify-between mb-1">
-              <Text className="text-muted-foreground">GST ({gstRate}%)</Text>
+              <Text className="text-muted-foreground">{t('GST ({gstRate}%)', { gstRate })}</Text>
               <Text className="text-foreground font-medium">{formatCurrency(taxAmount)}</Text>
             </View>
             <View className="flex-row justify-between mt-2 pt-2 border-t border-border">
-              <Text className="text-foreground font-semibold">Total</Text>
+              <Text className="text-foreground font-semibold">{t('Total')}</Text>
               <Text className="text-foreground font-bold">{formatCurrency(total)}</Text>
             </View>
           </View>

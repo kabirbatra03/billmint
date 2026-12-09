@@ -7,6 +7,7 @@ import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { Search, QrCode, Plus, Minus, X } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function ActionButton({
   label,
@@ -34,6 +35,7 @@ function ActionButton({
 }
 
 export default function CartScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { items, subtotal, total, updateQuantity, removeItem } = useCartStore();
@@ -46,13 +48,11 @@ export default function CartScreen() {
       {/* Header */}
       <View className="px-4 pt-2 pb-4 flex-row items-start justify-between">
         <View>
-          <Text className="text-2xl font-bold text-foreground">Cart</Text>
-          <Text className="text-sm text-muted-foreground">
-            {productCount} product · {itemCount} Items
-          </Text>
+          <Text className="text-2xl font-bold text-foreground">{t('Cart')}</Text>
+          <Text className="text-sm text-muted-foreground">{t('{productCount} product · {itemCount} Items', { productCount, itemCount })}</Text>
         </View>
         <View className="items-end">
-          <Text className="text-xs text-muted-foreground">Subtotal</Text>
+          <Text className="text-xs text-muted-foreground">{t('Subtotal')}</Text>
           <Text className="text-xl font-bold text-primary">{formatCurrency(subtotal())}</Text>
         </View>
       </View>
@@ -62,14 +62,12 @@ export default function CartScreen() {
           <View className="w-24 h-24 bg-muted rounded-full items-center justify-center mb-6">
             <Text className="text-5xl">🛒</Text>
           </View>
-          <Text className="text-xl font-bold text-foreground mb-2">Your cart is empty</Text>
-          <Text className="text-muted-foreground text-center mb-8">
-            Scan a product, search inventory, or add a custom item to start billing.
-          </Text>
+          <Text className="text-xl font-bold text-foreground mb-2">{t('Your cart is empty')}</Text>
+          <Text className="text-muted-foreground text-center mb-8">{t('Scan a product, search inventory, or add a custom item to start billing.')}</Text>
           <View className="flex-row gap-3 w-full">
-            <ActionButton label="Scan" icon={QrCode} color={colors.light.primary} onPress={() => router.push('/scan')} />
-            <ActionButton label="Search" icon={Search} color={colors.light.primary} onPress={() => router.push('/scan/matches')} />
-            <ActionButton label="Custom" icon={Plus} color={colors.light.warning} onPress={() => router.push('/scan/quick-bill')} />
+            <ActionButton label={t('Scan')} icon={QrCode} color={colors.light.primary} onPress={() => router.push('/scan')} />
+            <ActionButton label={t('Search')} icon={Search} color={colors.light.primary} onPress={() => router.push('/scan/matches')} />
+            <ActionButton label={t('Custom')} icon={Plus} color={colors.light.warning} onPress={() => router.push('/scan/quick-bill')} />
           </View>
         </View>
       ) : (
@@ -98,9 +96,7 @@ export default function CartScreen() {
                           <Text className="text-xs font-semibold text-primary">{item.size}</Text>
                         </View>
                       )}
-                      <Text className="text-xs text-muted-foreground">
-                        {formatCurrency(item.unitPrice)} each
-                      </Text>
+                      <Text className="text-xs text-muted-foreground">{t('{amount} each', { amount: formatCurrency(item.unitPrice) })}</Text>
                     </View>
 
                     <View className="flex-row items-center justify-between mt-3">
@@ -128,9 +124,9 @@ export default function CartScreen() {
           </View>
 
           <View className="px-4 pt-4 flex-row gap-3">
-            <ActionButton label="Scan" icon={QrCode} color={colors.light.primary} onPress={() => router.push('/scan')} />
-            <ActionButton label="Search" icon={Search} color={colors.light.primary} onPress={() => router.push('/scan/matches')} />
-            <ActionButton label="Custom" icon={Plus} color={colors.light.warning} onPress={() => router.push('/scan/quick-bill')} />
+            <ActionButton label={t('Scan')} icon={QrCode} color={colors.light.primary} onPress={() => router.push('/scan')} />
+            <ActionButton label={t('Search')} icon={Search} color={colors.light.primary} onPress={() => router.push('/scan/matches')} />
+            <ActionButton label={t('Custom')} icon={Plus} color={colors.light.warning} onPress={() => router.push('/scan/quick-bill')} />
           </View>
         </>
       )}
@@ -142,13 +138,11 @@ export default function CartScreen() {
         >
           <View className="flex-1">
             <Text className="text-muted-foreground text-xs">
-              {itemCount} {itemCount === 1 ? 'item' : 'items'}
+              {itemCount} {itemCount === 1 ? t('item') : t('items')}
             </Text>
             <Text className="text-foreground text-xl font-bold">{formatCurrency(total())}</Text>
           </View>
-          <Button onPress={() => router.push('/customer/select')} variant="success" size="lg" className="flex-1">
-            Checkout · {formatCurrency(total())}
-          </Button>
+          <Button onPress={() => router.push('/customer/select')} variant="success" size="lg" className="flex-1">{t('Checkout · {amount}', { amount: formatCurrency(total()) })}</Button>
         </View>
       )}
     </ScreenWrapper>

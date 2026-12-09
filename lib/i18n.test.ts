@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { formatDate, languages, resolveLanguage, translate } from './i18n';
+import { messages } from './translations';
+
+const tokens = (value: string) => (value.match(/\{\w+\}/g) ?? []).sort();
+
+test('all ten locales have a nonempty translation with exactly the English placeholders', () => {
+  assert.deepEqual(languages.map(({ code }) => code), ['en', 'hi', 'hinglish', 'mr', 'ta', 'te', 'gu', 'bn', 'kn', 'pa']);
+
+  for (const [key, row] of Object.entries(messages)) {
+    assert.deepEqual(Object.keys(row).sort(), languages.slice(1).map(({ code }) => code).sort(), key);
+    for (const [language, value] of Object.entries(row)) {
+      const label = `${language}: ${key}`;
+      assert.ok(value.trim(), label);
+      assert.ok(!value.includes('\ufffd'), label);
+      assert.deepEqual(tokens(value), tokens(key), label);
+    }
+  }
+});
+
+test('unknown or empty persisted language codes use English', () => {
+  assert.equal(resolveLanguage(null), 'en');
+  assert.equal(resolveLanguage(''), 'en');
+  assert.equal(resolveLanguage('xx'), 'en');
+  for (const { code } of languages) assert.equal(resolveLanguage(code), code);
+});
+
+test('core screen labels use the selected script and Hinglish uses Latin', () => {
+  assert.equal(translate('en', 'Add Item'), 'Add Item');
+  assert.equal(translate('hinglish', 'Add Item'), 'Item add karein');
+  for (const [language, script] of [
+    ['hi', /\p{Script=Devanagari}/u], ['mr', /\p{Script=Devanagari}/u],
+    ['ta', /\p{Script=Tamil}/u], ['te', /\p{Script=Telugu}/u],
+    ['gu', /\p{Script=Gujarati}/u], ['bn', /\p{Script=Bengali}/u],
+    ['kn', /\p{Script=Kannada}/u], ['pa', /\p{Script=Gurmukhi}/u],
+  ] as const) {
+    assert.match(translate(language, 'Add Item'), script);
+  }
+});
+
+test('translation leaves amounts and invoice IDs unchanged and dates use Latin digits', () => {
+  const amount = '₹1,24,567.89';
+  const invoiceNumber = 'INV-0012';
+  for (const { code } of languages) {
+    assert.ok(translate(code, 'Save Invoice · {amount}', { amount }).includes(amount));
+    assert.ok(translate(code, 'UPI payment QR code for invoice {invoiceNumber}', { invoiceNumber }).includes(invoiceNumber));
+    assert.match(translate(code, 'Shop GSTIN'), /GSTIN/);
+    assert.match(formatDate(code, new Date('2026-02-26T00:00:00Z'), { timeZone: 'UTC', year: 'numeric' }), /2026/);
+  }
+});
