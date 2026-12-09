@@ -8,13 +8,15 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Search } from '@/components/ui/icons';
 import { formatCurrency, calculateMargin } from '@/constants/catalog';
-import { catalogSummary } from '@/lib/catalog';
+import { catalogSummary, stockCategoryLabel } from '@/lib/catalog';
 import { barcodeMatches } from '@/lib/barcode';
 import { useProducts } from '@/lib/merchant-data';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
-const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'];
+const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'] as const;
 
 export default function MatchesScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { barcode } = useLocalSearchParams<{ barcode?: string }>();
   const [query, setQuery] = useState('');
@@ -47,22 +49,22 @@ export default function MatchesScreen() {
   return (
     <ScreenWrapper className="bg-background">
       <Header
-        title={isBarcode ? 'Barcode Results' : 'Product Matches'}
+        title={isBarcode ? t('Barcode Results') : t('Product Matches')}
         right={
           isBarcode ? (
-            <Badge variant="success">Barcode</Badge>
+            <Badge variant="success">{t('Barcode')}</Badge>
           ) : undefined
         }
       />
 
       <View className="px-4 pt-4 gap-4">
-        {isBarcode ? (
+        {barcode ? (
           <Text className="text-muted-foreground">
-            {matches.length > 1 ? `More than one product matches code ${barcode}. Choose the correct product.` : `Code: ${barcode}`}
+            {matches.length > 1 ? t('More than one product matches code {barcode}. Choose the correct product.', { barcode }) : t('Code: {barcode}', { barcode })}
           </Text>
         ) : (
           <Input
-            placeholder="Search by name or SKU..."
+            placeholder={t('Search by name or SKU...')}
             value={query}
             onChangeText={setQuery}
             leftIcon={<Search size={18} color="#94a3b8" />}
@@ -83,7 +85,7 @@ export default function MatchesScreen() {
                     }`}
                   >
                     <Text className={`text-sm font-medium ${active ? 'text-primary-foreground' : 'text-foreground'}`}>
-                      {filter}
+                      {t(filter)}
                     </Text>
                   </Pressable>
                 );
@@ -96,17 +98,15 @@ export default function MatchesScreen() {
           <View className="flex-row items-start gap-3 bg-primary-light rounded-xl p-4">
             <Text className="text-xl">✨</Text>
             <View className="flex-1">
-              <Text className="text-foreground font-semibold">{filteredProducts.length} potential matches</Text>
-              <Text className="text-muted-foreground text-sm mt-0.5">
-                Correct the match by selecting the right item.
-              </Text>
+              <Text className="text-foreground font-semibold">{t('{length} potential matches', { length: filteredProducts.length })}</Text>
+              <Text className="text-muted-foreground text-sm mt-0.5">{t('Correct the match by selecting the right item.')}</Text>
             </View>
           </View>
         )}
 
         <View className="gap-3 pb-4">
           {!filteredProducts.length && (
-            <Text className="text-muted-foreground">{error ?? (loading ? 'Loading products…' : 'No matching products.')}</Text>
+            <Text className="text-muted-foreground">{error ?? (loading ? t('Loading products…') : t('No matching products.'))}</Text>
           )}
           {filteredProducts.map((product) => (
             <Pressable
@@ -125,9 +125,7 @@ export default function MatchesScreen() {
                       {product.name}
                     </Text>
                     {isBarcode && (
-                      <Badge variant="success" className="ml-2">
-                        Barcode Match
-                      </Badge>
+                      <Badge variant="success" className="ml-2">{t('Barcode Match')}</Badge>
                     )}
                   </View>
 
@@ -136,10 +134,8 @@ export default function MatchesScreen() {
                   </Text>
 
                   <View className="flex-row items-center gap-2 mt-1">
-                    <Badge variant="secondary">{product.category}</Badge>
-                    <Text className="text-xs text-muted-foreground">
-                      Margin {calculateMargin(product.costPrice, product.sellingPrice)}%
-                    </Text>
+                    <Badge variant="secondary">{stockCategoryLabel(product.category, t)}</Badge>
+                    <Text className="text-xs text-muted-foreground">{t('Margin {value1}%', { value1: calculateMargin(product.costPrice, product.sellingPrice) })}</Text>
                   </View>
 
                   <View className="flex-row items-center justify-between mt-2">
@@ -157,7 +153,7 @@ export default function MatchesScreen() {
                       }`}
                     >
                       <Text className={`text-sm font-semibold ${isBarcode ? 'text-primary-foreground' : 'text-primary'}`}>
-                        {isBarcode ? 'Select' : '+ Size'}
+                        {isBarcode ? t('Select') : t('+ Size')}
                       </Text>
                     </Pressable>
                   </View>

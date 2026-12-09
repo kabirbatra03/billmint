@@ -1,4 +1,6 @@
+import { categories } from '@/constants/catalog';
 import type { CatalogProduct, VariantData } from '@/lib/merchant-data';
+import type { Translator } from '@/lib/i18n';
 import type { CartItem, NewCartItem } from '@/store/cartStore';
 import { productGstRate } from '@/lib/money';
 
@@ -27,6 +29,18 @@ export function catalogSummary(product: CatalogProduct) {
     stockValue: product.variants.reduce((sum, variant) => sum + (variant.cost ?? 0) * variantStock(variant), 0),
     lowStock: stockQty <= (typeof reorder === 'number' ? reorder : 10),
   };
+}
+
+export function stockCategoryLabel(category: string, t: Translator) {
+  const builtIn = categories.find((option) => option === category);
+  return builtIn ? t(builtIn) : category;
+}
+
+export function matchesStockSearch(product: Pick<ReturnType<typeof catalogSummary>, 'name' | 'sku' | 'category'>, search: string, t: Translator) {
+  const query = search.trim().toLowerCase();
+  const { name, sku, category } = product;
+  return !query || [name, sku, category, stockCategoryLabel(category, t)]
+    .some((value) => value.toLowerCase().includes(query));
 }
 
 export function cartLine(product: ReturnType<typeof catalogSummary>, variant: VariantData, quantity: number): NewCartItem {

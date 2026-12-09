@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { View, Text, Pressable, Modal } from 'react-native';
 import { Switch } from 'react-native';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
+import { LanguagePicker } from '@/components/LanguagePicker';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { languages } from '@/lib/i18n';
 import { api } from '@/lib/api';
 import { signOut, useSession } from '@/lib/auth';
 import { useBillingSession } from '@/lib/billing-session';
@@ -29,8 +32,9 @@ import {
 const themeDots = ['#0d9488', '#059669', '#f97316'];
 
 function ProfileCard() {
+  const { t } = useLanguage();
   const { data: session } = useSession();
-  const name = session?.user.name ?? 'Merchant';
+  const name = session?.user.name ?? t('Merchant');
   return (
     <Pressable className="flex-row items-center gap-4 bg-card border border-border rounded-2xl p-4 active:opacity-90">
       <View className="w-14 h-14 rounded-full bg-primary items-center justify-center">
@@ -54,6 +58,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 function ShopGstForm({ initialGstin }: { initialGstin: string }) {
+  const { t } = useLanguage();
   const { owner } = useBillingSession();
   const [gstin, setGstin] = useState(initialGstin);
   const [savedGstin, setSavedGstin] = useState(initialGstin);
@@ -82,7 +87,7 @@ function ShopGstForm({ initialGstin }: { initialGstin: string }) {
       setSavedGstin(profile?.gstin ?? '');
       setSaved(true);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not save shop GST details.');
+      setError(error instanceof Error ? error.message : t('Could not save shop GST details.'));
     } finally {
       setSaving(false);
     }
@@ -90,39 +95,39 @@ function ShopGstForm({ initialGstin }: { initialGstin: string }) {
 
   return (
     <>
-      <Input label="Shop GSTIN" accessibilityLabel="Shop GSTIN" value={gstin}
+      <Input label={t('Shop GSTIN')} accessibilityLabel={t('Shop GSTIN')} value={gstin}
         onChangeText={(value) => { setGstin(value); setSaved(false); setError(undefined); }}
         autoCapitalize="characters" autoCorrect={false} editable={!saving} error={error} />
       <Text className="text-sm text-muted-foreground">
-        {code ? `Shop state: ${gstStateName(code)} (${code})`
-          : normalized ? 'Enter a valid 15-character GSTIN to set the shop state.'
-            : 'The shop state comes from the GSTIN. Leave blank if not GST registered.'}
+        {code ? t('Shop state: {value1} ({code})', { value1: gstStateName(code) ?? code, code })
+          : normalized ? t('Enter a valid 15-character GSTIN to set the shop state.')
+            : t('The shop state comes from the GSTIN. Leave blank if not GST registered.')}
       </Text>
-      <Button onPress={save} loading={saving} disabled={normalized === savedGstin || Boolean(normalized && !code)}>
-        Save shop GST details
-      </Button>
-      {saved && <Text className="text-sm text-muted-foreground">Shop GST details saved.</Text>}
+      <Button onPress={save} loading={saving} disabled={normalized === savedGstin || Boolean(normalized && !code)}>{t('Save shop GST details')}</Button>
+      {saved && <Text className="text-sm text-muted-foreground">{t('Shop GST details saved.')}</Text>}
     </>
   );
 }
 
 function ShopGstSettings() {
+  const { t } = useLanguage();
   const { data, error, refresh } = useShopTaxProfile();
   return (
     <View className="bg-card border border-border rounded-2xl p-4 gap-3">
       {error ? (
         <>
           <Text className="text-sm text-destructive">{error}</Text>
-          <Button onPress={refresh}>Retry</Button>
+          <Button onPress={refresh}>{t('Retry')}</Button>
         </>
       ) : data === undefined ? (
-        <Text className="text-sm text-muted-foreground">Loading shop GST details…</Text>
+        <Text className="text-sm text-muted-foreground">{t('Loading shop GST details…')}</Text>
       ) : <ShopGstForm initialGstin={data?.gstin ?? ''} />}
     </View>
   );
 }
 
 function ShopUpiForm({ owner, initialUpiId }: { owner: string; initialUpiId: string }) {
+  const { t } = useLanguage();
   const [upiId, setUpiId] = useState(initialUpiId);
   const [savedUpiId, setSavedUpiId] = useState(initialUpiId);
   const [saving, setSaving] = useState(false);
@@ -144,7 +149,7 @@ function ShopUpiForm({ owner, initialUpiId }: { owner: string; initialUpiId: str
       setSavedUpiId(value ?? '');
       setSaved(true);
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not save your UPI ID.');
+      setError(error instanceof Error ? error.message : t('Could not save your UPI ID.'));
     } finally {
       setSaving(false);
     }
@@ -152,34 +157,33 @@ function ShopUpiForm({ owner, initialUpiId }: { owner: string; initialUpiId: str
 
   return (
     <>
-      <Input label="Shop UPI ID" accessibilityLabel="Shop UPI ID" placeholder="name@bank" value={upiId}
+      <Input label={t('Shop UPI ID')} accessibilityLabel={t('Shop UPI ID')} placeholder="name@bank" value={upiId}
         onChangeText={(value) => { setUpiId(value); setSaved(false); setError(undefined); }}
         autoCapitalize="none" autoCorrect={false} editable={!saving}
-        error={invalid ? 'Enter a UPI ID like name@bank.' : error} />
-      <Text className="text-sm text-muted-foreground">
-        Add a payment QR code to your bills. Leave blank and save to remove it.
-      </Text>
-      <Button onPress={save} loading={saving} disabled={invalid || normalized === savedUpiId}>Save UPI ID</Button>
+        error={invalid ? t('Enter a UPI ID like name@bank.') : error} />
+      <Text className="text-sm text-muted-foreground">{t('Add a payment QR code to your bills. Leave blank and save to remove it.')}</Text>
+      <Button onPress={save} loading={saving} disabled={invalid || normalized === savedUpiId}>{t('Save UPI ID')}</Button>
       {saved && <Text accessibilityLiveRegion="polite" className="text-sm text-muted-foreground">
-        {savedUpiId ? 'UPI ID saved.' : 'UPI ID removed.'}
+        {savedUpiId ? t('UPI ID saved.') : t('UPI ID removed.')}
       </Text>}
     </>
   );
 }
 
 function ShopUpiSettings() {
+  const { t } = useLanguage();
   const { owner, online } = useBillingSession();
   const { data, error, refresh } = useShopUpiId();
   return (
     <View className="bg-card border border-border rounded-2xl p-4 gap-3">
-      {!online ? <Text className="text-sm text-muted-foreground">Reconnect to manage your UPI ID.</Text>
+      {!online ? <Text className="text-sm text-muted-foreground">{t('Reconnect to manage your UPI ID.')}</Text>
         : error ? (
           <>
             <Text className="text-sm text-destructive">{error}</Text>
-            <Button onPress={refresh}>Retry</Button>
+            <Button onPress={refresh}>{t('Retry')}</Button>
           </>
         ) : owner && data !== undefined ? <ShopUpiForm key={`${owner}:${data ?? ''}`} owner={owner} initialUpiId={data ?? ''} />
-          : <Text className="text-sm text-muted-foreground">Loading UPI details…</Text>}
+          : <Text className="text-sm text-muted-foreground">{t('Loading UPI details…')}</Text>}
     </View>
   );
 }
@@ -255,6 +259,9 @@ function ToggleRow({
 
 export default function SettingsScreen() {
   const { owner } = useBillingSession();
+  const { language, t } = useLanguage();
+  const [showLanguages, setShowLanguages] = useState(false);
+  const closeLanguages = () => setShowLanguages(false);
   const [lowStock, setLowStock] = useState(true);
   const [invoicePaid, setInvoicePaid] = useState(true);
   const [dailySummary, setDailySummary] = useState(false);
@@ -268,11 +275,11 @@ export default function SettingsScreen() {
     try {
       await allowBillingSignOut(owner, async () => {
         const result = await signOut();
-        if (result.error) throw new Error(result.error.message ?? 'Could not sign out.');
+        if (result.error) throw new Error(result.error.message ?? t('Could not sign out.'));
       });
       useCartStore.getState().clearCart();
     } catch (error) {
-      setSignOutError(error instanceof Error ? error.message : 'Could not sign out.');
+      setSignOutError(error instanceof Error ? error.message : t('Could not sign out.'));
     } finally {
       setSigningOut(false);
     }
@@ -280,29 +287,29 @@ export default function SettingsScreen() {
 
   return (
     <ScreenWrapper>
-      <Header title="Settings" />
+      <Header title={t('Settings')} />
 
       <View className="gap-4 px-4 pb-8">
         <ProfileCard />
 
-        <SectionTitle>Shop GST details</SectionTitle>
+        <SectionTitle>{t('Shop GST details')}</SectionTitle>
         <ShopGstSettings />
 
-        <SectionTitle>UPI payments</SectionTitle>
+        <SectionTitle>{t('UPI payments')}</SectionTitle>
         <ShopUpiSettings />
 
-        <SectionTitle>Appearance</SectionTitle>
+        <SectionTitle>{t('Appearance')}</SectionTitle>
         <View className="bg-card border border-border rounded-2xl overflow-hidden">
           <SettingsRow
             icon={Globe}
-            title="Language / भाषा"
-            subtitle="English"
-            onPress={() => alert('Language picker coming soon.')}
+            title={t('Language')}
+            subtitle={languages.find(({ code }) => code === language)?.nativeName}
+            onPress={() => setShowLanguages(true)}
           />
           <SettingsRow
             icon={Settings}
-            title="App Theme"
-            subtitle="Mint Fresh"
+            title={t('App Theme')}
+            subtitle={t('Mint Fresh')}
             isLast
             right={
               <View className="flex-row items-center gap-2">
@@ -318,55 +325,55 @@ export default function SettingsScreen() {
                 <ChevronRight size={20} color="#94a3b8" />
               </View>
             }
-            onPress={() => alert('Theme picker coming soon.')}
+            onPress={() => alert(t('Theme picker coming soon.'))}
           />
         </View>
 
-        <SectionTitle>Notifications</SectionTitle>
+        <SectionTitle>{t('Notifications')}</SectionTitle>
         <View className="bg-card border border-border rounded-2xl overflow-hidden">
           <ToggleRow
             icon={Bell}
-            title="Low stock alerts"
+            title={t('Low stock alerts')}
             value={lowStock}
             onValueChange={setLowStock}
           />
           <ToggleRow
             icon={FileText}
-            title="Invoice paid"
+            title={t('Invoice paid')}
             value={invoicePaid}
             onValueChange={setInvoicePaid}
           />
           <ToggleRow
             icon={Bell}
-            title="Daily summary"
+            title={t('Daily summary')}
             value={dailySummary}
             onValueChange={setDailySummary}
             isLast
           />
         </View>
 
-        <SectionTitle>Account</SectionTitle>
+        <SectionTitle>{t('Account')}</SectionTitle>
         <View className="bg-card border border-border rounded-2xl overflow-hidden">
           <SettingsRow
             icon={User}
-            title="Business Profile"
-            onPress={() => alert('Business profile coming soon.')}
+            title={t('Business Profile')}
+            onPress={() => alert(t('Business profile coming soon.'))}
           />
           <SettingsRow
             icon={FileText}
-            title="Billing & Plan"
-            onPress={() => alert('Billing coming soon.')}
+            title={t('Billing & Plan')}
+            onPress={() => alert(t('Billing coming soon.'))}
           />
           <SettingsRow
             icon={Shield}
-            title="Privacy & Security"
-            onPress={() => alert('Privacy settings coming soon.')}
+            title={t('Privacy & Security')}
+            onPress={() => alert(t('Privacy settings coming soon.'))}
           />
           <SettingsRow
             icon={Help}
-            title="Help & Support"
+            title={t('Help & Support')}
             isLast
-            onPress={() => alert('Support coming soon.')}
+            onPress={() => alert(t('Support coming soon.'))}
           />
         </View>
 
@@ -377,14 +384,18 @@ export default function SettingsScreen() {
           loading={signingOut}
           onPress={handleSignOut}
           className="w-full mt-2"
-        >
-          Sign Out
-        </Button>
+        >{t('Sign Out')}</Button>
 
-        <Text className="text-xs text-muted-foreground text-center mt-2">
-          BillMint v1.0 · Made for small businesses 🇮🇳
-        </Text>
+        <Text className="text-xs text-muted-foreground text-center mt-2">{t('BillMint v1.0 · Made for small businesses 🇮🇳')}</Text>
       </View>
+      <Modal visible={showLanguages} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeLanguages}>
+        <ScreenWrapper>
+          <Header title={t('Choose your language')} onBack={closeLanguages} />
+          <View className="px-4">
+            <LanguagePicker onSelected={closeLanguages} />
+          </View>
+        </ScreenWrapper>
+      </Modal>
     </ScreenWrapper>
   );
 }

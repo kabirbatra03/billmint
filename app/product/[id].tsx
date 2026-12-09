@@ -12,8 +12,10 @@ import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/l
 import { useProduct } from '@/lib/merchant-data';
 import { photoUri } from '@/lib/product-vision';
 import { useCartStore } from '@/store/cartStore';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 export default function ProductDetailScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { id, mode, variantId: initialVariantId } = useLocalSearchParams<{ id: string; mode?: string; variantId?: string }>();
   const insets = useSafeAreaInsets();
@@ -43,8 +45,8 @@ export default function ProductDetailScreen() {
   if (!data) {
     return (
       <ScreenWrapper>
-        <Header title="Select Variant" />
-        <Text className="text-muted-foreground p-4">{error ?? (loading ? 'Loading product…' : 'Product not found.')}</Text>
+        <Header title={t('Select Variant')} />
+        <Text className="text-muted-foreground p-4">{error ?? (loading ? t('Loading product…') : t('Product not found.'))}</Text>
       </ScreenWrapper>
     );
   }
@@ -75,15 +77,15 @@ export default function ProductDetailScreen() {
   return (
     <ScreenWrapper scroll={false} className="bg-background">
       <Header
-        title="Select Variant"
+        title={t('Select Variant')}
         right={(
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Edit item"
+            accessibilityLabel={t('Edit item')}
             onPress={() => router.push({ pathname: '/inventory/edit', params: { id: product.id } } as any)}
             hitSlop={8}
           >
-            <Text className="text-primary font-semibold">Edit</Text>
+            <Text className="text-primary font-semibold">{t('Edit')}</Text>
           </Pressable>
         )}
       />
@@ -92,14 +94,14 @@ export default function ProductDetailScreen() {
         <View className="items-center mb-6">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={jpeg ? 'Retake product photo' : 'Add product photo'}
+            accessibilityLabel={jpeg ? t('Retake product photo') : t('Add product photo')}
             onPress={() => router.push({ pathname: '/scan', params: { mode: 'product-photo', productId: product.id } })}
             className="w-40 h-40 bg-muted rounded-3xl overflow-hidden items-center justify-center mb-4"
           >
             {jpeg ? <Image source={{ uri: photoUri(jpeg) }} style={StyleSheet.absoluteFill} />
               : <Text className="text-7xl">{product.imageEmoji}</Text>}
             <Text className="absolute bottom-2 rounded-full bg-card px-3 py-1 text-foreground">
-              {jpeg ? 'Retake photo' : 'Add photo'}
+              {jpeg ? t('Retake photo') : t('Add photo')}
             </Text>
           </Pressable>
           <Text className="text-2xl font-bold text-foreground text-center">{product.name}</Text>
@@ -109,7 +111,7 @@ export default function ProductDetailScreen() {
 
         <View className="gap-6">
           <View>
-            <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">Select Size</Text>
+            <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t('Select Size')}</Text>
             <View className="flex-row flex-wrap gap-2">
               {product.variants.map((entry) => {
                 const active = entry.id === variant?.id;
@@ -131,7 +133,7 @@ export default function ProductDetailScreen() {
           </View>
 
           <View>
-            <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">Quantity</Text>
+            <Text className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-3">{t('Quantity')}</Text>
             <View className="flex-row items-center gap-4">
               <Pressable
                 onPress={decrement}
@@ -146,15 +148,15 @@ export default function ProductDetailScreen() {
               >
                 <Text className="text-xl text-foreground font-semibold">+</Text>
               </Pressable>
-              <Text className="text-muted-foreground ml-auto">{formatCurrency(price)} each</Text>
+              <Text className="text-muted-foreground ml-auto">{t('{amount} each', { amount: formatCurrency(price) })}</Text>
             </View>
-            <Text className="text-muted-foreground mt-2">{available} available to add</Text>
+            <Text className="text-muted-foreground mt-2">{t('{available} available to add', { available })}</Text>
           </View>
         </View>
 
         {mode === 'scan' && (
           <Pressable onPress={() => router.push('/scan')} className="mt-6 self-center">
-            <Text className="text-primary font-medium text-base">Not what you scanned? Rescan</Text>
+            <Text className="text-primary font-medium text-base">{t('Not what you scanned? Rescan')}</Text>
           </Pressable>
         )}
       </View>
@@ -163,9 +165,7 @@ export default function ProductDetailScreen() {
         className="px-4 pt-4 pb-6 border-t border-border bg-card"
         style={{ paddingBottom: insets.bottom + 16 }}
       >
-        <Button disabled={quantity > available} onPress={handleAddToCart} className="bg-success" textClassName="text-lg">
-          Add to Cart — {formatCurrency(total)}
-        </Button>
+        <Button disabled={quantity > available} onPress={handleAddToCart} className="bg-success" textClassName="text-lg">{t('Add to Cart — {amount}', { amount: formatCurrency(total) })}</Button>
       </View>
     </ScreenWrapper>
   );

@@ -16,8 +16,21 @@ import {
 } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { useSession } from '@/lib/auth';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import type { Message } from '@/lib/i18n';
 
-const menuItems = [
+type MenuItem = {
+  icon: typeof Settings;
+  title: Message;
+  subtitle?: Message;
+  route?: string | { pathname: string; params: Record<string, string> };
+  badge?: Message;
+  themeDots?: string[];
+  iconBg: string;
+  iconColor: string;
+};
+
+const menuItems: MenuItem[] = [
   {
     icon: Settings,
     title: 'App Theme',
@@ -46,9 +59,10 @@ const menuItems = [
 ];
 
 function ProfileCard() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { data: session } = useSession();
-  const name = session?.user.name ?? 'Merchant';
+  const name = session?.user.name ?? t('Merchant');
   return (
     <Pressable
       onPress={() => router.push('/settings')}
@@ -129,13 +143,14 @@ function MenuRow({
 }
 
 export default function MoreScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
 
   return (
     <ScreenWrapper>
       <View className="gap-4 px-4 pt-2 pb-6">
-        <Header title="More" showBack={false} />
-        <Text className="text-sm text-muted-foreground -mt-2 mb-2">Features & settings</Text>
+        <Header title={t('More')} showBack={false} />
+        <Text className="text-sm text-muted-foreground -mt-2 mb-2">{t('Features & settings')}</Text>
 
         <ProfileCard />
 
@@ -144,21 +159,22 @@ export default function MoreScreen() {
             <MenuRow
               key={index}
               {...item}
+              title={t(item.title)}
+              subtitle={item.subtitle && t(item.subtitle)}
+              badge={item.badge && t(item.badge)}
               isLast={index === menuItems.length - 1}
               onPress={
-                'route' in item && item.route
+                item.route
                   ? () => router.push(item.route as any)
                   : item.title === 'Upgrade to Pro'
-                  ? () => alert('Upgrade flow coming soon.')
-                  : () => alert(`${item.title} coming soon.`)
+                  ? () => alert(t('Upgrade flow coming soon.'))
+                  : () => alert(t('{title} coming soon.', { title: t(item.title) }))
               }
             />
           ))}
         </View>
 
-        <Text className="text-xs text-muted-foreground text-center mt-2">
-          BillMint v1.0 · Free for 1st year
-        </Text>
+        <Text className="text-xs text-muted-foreground text-center mt-2">{t('BillMint v1.0 · Free for 1st year')}</Text>
       </View>
     </ScreenWrapper>
   );

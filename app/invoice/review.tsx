@@ -18,6 +18,7 @@ import { nanoid } from '@/lib/nanoid';
 import { saveLocalBill } from '@/lib/offline-billing';
 import { makePendingBill } from '@/lib/offline-billing-model';
 import { parsePaymentAmount } from '@/lib/udhaar';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 const paymentOptions = [
   ['paid', 'Paid'],
@@ -26,6 +27,7 @@ const paymentOptions = [
 ] as const;
 
 export default function InvoiceReviewScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { items, customerId, discountPercent, setDiscount, clearCart } = useCartStore();
@@ -34,7 +36,7 @@ export default function InvoiceReviewScreen() {
 
   const { data: customers, loading: loadingCustomers, error: customerError } = useCustomers();
   const customer = customers?.find((c) => c.id === customerId);
-  const customerName = customerId ? customer?.name ?? 'Selected customer' : 'Walk-in customer';
+  const customerName = customerId ? customer?.name ?? t('Selected customer') : t('Walk-in customer');
   const [discountInput, setDiscountInput] = useState(discountPercent > 0 ? String(discountPercent) : '');
   const [generating, setGenerating] = useState(false);
   const saving = useRef(false);
@@ -55,10 +57,10 @@ export default function InvoiceReviewScreen() {
   const [error, setError] = useState<string>();
   const validDiscount = Number.isFinite(Number(discountInput)) && Number(discountInput) >= 0 && Number(discountInput) <= 100;
   const paidAmount = paymentMode === 'paid' ? total : paymentMode === 'credit' ? 0 : parsePaymentAmount(paymentInput);
-  const paymentError = paymentMode !== 'paid' && !customer ? 'Go back and choose a customer for an udhaar bill.'
-    : paymentMode === 'credit' && total <= 0 ? 'The invoice total must be greater than zero for udhaar.'
+  const paymentError = paymentMode !== 'paid' && !customer ? t('Go back and choose a customer for an udhaar bill.')
+    : paymentMode === 'credit' && total <= 0 ? t('The invoice total must be greater than zero for udhaar.')
     : paymentMode === 'partial' && (paidAmount === undefined || paidAmount <= 0 || paidAmount >= total)
-      ? 'Enter a payment greater than zero and less than the invoice total.' : undefined;
+      ? t('Enter a payment greater than zero and less than the invoice total.') : undefined;
 
   function handleDiscountChange(value: string) {
     setDiscountInput(value);
@@ -81,7 +83,7 @@ export default function InvoiceReviewScreen() {
       clearCart();
       router.replace({ pathname: '/invoice/success', params: { id } });
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not save invoice.');
+      setError(error instanceof Error ? error.message : t('Could not save invoice.'));
     } finally {
       saving.current = false;
       setGenerating(false);
@@ -90,7 +92,7 @@ export default function InvoiceReviewScreen() {
 
   return (
     <ScreenWrapper className="bg-background" contentClassName="pb-36">
-      <Header title="Review Invoice" />
+      <Header title={t('Review Invoice')} />
 
       <View className="px-4 pt-4 gap-4">
         {/* Customer & Invoice Card */}
@@ -107,8 +109,8 @@ export default function InvoiceReviewScreen() {
               </Text>
               <Text className="text-muted-foreground text-sm">
                 {customerId && !customer
-                  ? customerError ?? (loadingCustomers ? 'Loading customer…' : 'Customer not found. Choose again.')
-                  : customer?.phone ?? 'No phone'}
+                  ? customerError ?? (loadingCustomers ? t('Loading customer…') : t('Customer not found. Choose again.'))
+                  : customer?.phone ?? t('No phone')}
               </Text>
             </View>
           </View>
@@ -116,9 +118,9 @@ export default function InvoiceReviewScreen() {
           <View className="h-px bg-border" />
 
           <View className="gap-2">
-            <Text className="text-sm font-medium text-foreground">Place of supply</Text>
+            <Text className="text-sm font-medium text-foreground">{t('Place of supply')}</Text>
             <Button variant="outline" onPress={() => setChoosingSupply(true)}>
-              {supplyName ?? 'Choose state (optional)'}
+              {supplyName ?? t('Choose state (optional)')}
             </Button>
           </View>
 
@@ -126,7 +128,7 @@ export default function InvoiceReviewScreen() {
 
           {/* Items */}
           <View className="gap-3">
-            {!items.length && <Text className="text-muted-foreground">No items in this invoice.</Text>}
+            {!items.length && <Text className="text-muted-foreground">{t('No items in this invoice.')}</Text>}
             {items.map((item) => (
               <View key={item.id} className="flex-row items-center gap-3">
                 <Text className="text-2xl">{item.image ?? '📦'}</Text>
@@ -149,14 +151,14 @@ export default function InvoiceReviewScreen() {
           {/* Totals */}
           <View className="gap-2">
             <View className="flex-row justify-between items-center">
-              <Text className="text-muted-foreground text-sm">Subtotal</Text>
+              <Text className="text-muted-foreground text-sm">{t('Subtotal')}</Text>
               <Text className="text-foreground font-semibold text-sm">
                 {formatCurrency(subtotal)}
               </Text>
             </View>
 
             <View className="flex-row justify-between items-center">
-              <Text className="text-muted-foreground text-sm">Discount</Text>
+              <Text className="text-muted-foreground text-sm">{t('Discount')}</Text>
               <View className="flex-row items-center gap-1 bg-muted rounded-2xl px-2 py-1">
                 <TextInput
                   className="w-8 text-foreground text-xs font-semibold text-center"
@@ -179,41 +181,41 @@ export default function InvoiceReviewScreen() {
             ))}
 
             <View className="flex-row justify-between items-center pt-2 border-t border-border">
-              <Text className="text-foreground font-bold text-base">Total</Text>
+              <Text className="text-foreground font-bold text-base">{t('Total')}</Text>
               <Text className="text-primary font-bold text-xl">{formatCurrency(total)}</Text>
             </View>
           </View>
         </Card>
 
         <Card className="gap-3">
-          <Text className="font-bold text-foreground">Payment</Text>
+          <Text className="font-bold text-foreground">{t('Payment')}</Text>
           <View className="flex-row gap-2">
             {paymentOptions.map(([mode, label]) => (
               <Pressable key={mode} accessibilityRole="button" accessibilityState={{ selected: paymentMode === mode }}
                 onPress={() => setPaymentMode(mode)}
                 className={`flex-1 items-center justify-center rounded-xl border px-1 py-3 ${paymentMode === mode ? 'border-primary bg-primary-light' : 'border-border'}`}>
-                <Text className="text-center text-sm font-semibold text-foreground">{label}</Text>
+                <Text className="text-center text-sm font-semibold text-foreground">{t(label)}</Text>
               </Pressable>
             ))}
           </View>
           {paymentMode === 'partial' && (
-            <Input label="Amount received (₹)" accessibilityLabel="Amount received" placeholder="0.00"
+            <Input label={t('Amount received (₹)')} accessibilityLabel={t('Amount received')} placeholder="0.00"
               keyboardType="decimal-pad" value={paymentInput} onChangeText={setPaymentInput} />
           )}
           {paymentError
             ? <Text className="text-sm text-destructive">{paymentError}</Text>
             : paidAmount !== undefined && paymentMode !== 'paid' && (
-              <Text className="font-semibold text-foreground">Balance due · {formatCurrency(roundMoney(total - paidAmount))}</Text>
+              <Text className="font-semibold text-foreground">{t('Balance due · {amount}', { amount: formatCurrency(roundMoney(total - paidAmount)) })}</Text>
             )}
         </Card>
 
-        {!validDiscount && <Text className="text-destructive text-sm">Enter a discount between 0 and 100.</Text>}
+        {!validDiscount && <Text className="text-destructive text-sm">{t('Enter a discount between 0 and 100.')}</Text>}
         {error && <Text className="text-destructive text-sm">{error}</Text>}
       </View>
 
       <Modal visible={choosingSupply} onRequestClose={() => setChoosingSupply(false)}>
         <View className="flex-1 bg-background px-4 gap-3" style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}>
-          <Text accessibilityRole="header" className="text-xl font-bold text-foreground">Place of supply</Text>
+          <Text accessibilityRole="header" className="text-xl font-bold text-foreground">{t('Place of supply')}</Text>
           <ScrollView>
             {[[undefined, 'Use shop state (if set)'] as const, ...gstStates].map(([code, name]) => (
               <Pressable key={code ?? 'default'} accessibilityRole="button"
@@ -224,7 +226,7 @@ export default function InvoiceReviewScreen() {
               </Pressable>
             ))}
           </ScrollView>
-          <Button variant="outline" onPress={() => setChoosingSupply(false)}>Cancel</Button>
+          <Button variant="outline" onPress={() => setChoosingSupply(false)}>{t('Cancel')}</Button>
         </View>
       </Modal>
 
@@ -232,9 +234,7 @@ export default function InvoiceReviewScreen() {
         className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 border-t border-border bg-card"
         style={{ paddingBottom: insets.bottom + 16 }}
       >
-        <Button onPress={handleGenerate} disabled={!items.length || !validDiscount || Boolean(paymentError || (customerId && !customer))} loading={generating} variant="success" size="lg" className="w-full">
-          Save Invoice · {formatCurrency(total)}
-        </Button>
+        <Button onPress={handleGenerate} disabled={!items.length || !validDiscount || Boolean(paymentError || (customerId && !customer))} loading={generating} variant="success" size="lg" className="w-full">{t('Save Invoice · {amount}', { amount: formatCurrency(total) })}</Button>
       </View>
     </ScreenWrapper>
   );

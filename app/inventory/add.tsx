@@ -18,6 +18,8 @@ import { useProducts } from '@/lib/merchant-data';
 import { takeProductPhotoDraft } from '@/lib/product-photo-draft';
 import { photoUri, type ProductPhoto } from '@/lib/product-vision';
 import { useStockVoiceEntry } from '@/lib/use-stock-voice-entry';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import type { Message } from '@/lib/i18n';
 
 type TabMode = 'AI' | 'Form';
 type ProductType = 'Free Size / Single' | 'Has Sizes' | 'Has Colours' | 'Custom Variants';
@@ -46,10 +48,11 @@ function Toggle({
   value,
   onChange,
 }: {
-  options: readonly string[];
+  options: readonly TabMode[];
   value: string;
-  onChange: (value: any) => void;
+  onChange: (value: TabMode) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <View className="flex-row bg-muted rounded-full p-1">
       {options.map((option) => {
@@ -63,7 +66,7 @@ function Toggle({
             }`}
           >
             <Text className={`text-sm font-semibold ${active ? 'text-primary' : 'text-muted-foreground'}`}>
-              {option}
+              {option === 'AI' ? option : t(option)}
             </Text>
           </Pressable>
         );
@@ -76,10 +79,12 @@ function ChipGroup<T extends string>({
   options,
   value,
   onChange,
+  label = (option) => option,
 }: {
   options: readonly T[];
   value: T;
   onChange: (value: T) => void;
+  label?: (option: T) => string;
 }) {
   return (
     <View className="flex-row flex-wrap gap-2">
@@ -94,7 +99,7 @@ function ChipGroup<T extends string>({
             }`}
           >
             <Text className={`text-sm font-medium ${active ? 'text-white' : 'text-foreground'}`}>
-              {option}
+              {label(option)}
             </Text>
           </Pressable>
         );
@@ -108,22 +113,23 @@ function splitVariantNames(names: string) {
 }
 
 function DescriptionPreview({ draft }: { draft: InventoryDescription }) {
+  const { t } = useLanguage();
   const fields = [
-    ['Product name', draft.name],
-    ['Category', draft.category],
+    [t('Product name'), draft.name],
+    [t('Category'), draft.category && t(draft.category)],
     ['SKU', draft.sku],
-    ['Cost price', draft.costPrice === undefined ? undefined : formatCurrency(draft.costPrice)],
-    ['Selling price', draft.sellingPrice === undefined ? undefined : formatCurrency(draft.sellingPrice)],
-    ['MRP', draft.mrp === undefined || draft.mrp === draft.sellingPrice ? undefined : `${formatCurrency(draft.mrp)} (not saved separately)`],
-    ['Quantity', draft.quantity === undefined ? undefined : String(draft.quantity)],
-    ...draft.sizes.map(({ name, quantity }) => [`Size ${name}`, quantity === undefined ? 'Set quantity in the form' : String(quantity)]),
+    [t('Cost Price'), draft.costPrice === undefined ? undefined : formatCurrency(draft.costPrice)],
+    [t('Selling Price'), draft.sellingPrice === undefined ? undefined : formatCurrency(draft.sellingPrice)],
+    ['MRP', draft.mrp === undefined || draft.mrp === draft.sellingPrice ? undefined : t('{amount} (not saved separately)', { amount: formatCurrency(draft.mrp) })],
+    [t('Quantity'), draft.quantity === undefined ? undefined : String(draft.quantity)],
+    ...draft.sizes.map(({ name, quantity }) => [t('Size {name}', { name }), quantity === undefined ? t('Set quantity in the form') : String(quantity)]),
   ];
 
   return (
     <Card className="border-primary/20 gap-2">
       <View className="flex-row items-center gap-2">
         <Sparkles size={18} color={colors.light.primary} />
-        <Text className="text-foreground font-semibold">Parsed preview</Text>
+        <Text className="text-foreground font-semibold">{t('Parsed preview')}</Text>
       </View>
       {fields.map(([label, value]) => value === undefined ? null : (
         <Text key={label} className="text-muted-foreground text-sm">{label}: {value}</Text>
@@ -133,6 +139,7 @@ function DescriptionPreview({ draft }: { draft: InventoryDescription }) {
 }
 
 export default function AddItemScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { sku: incomingSku, capturedAt, mode: incomingMode, photoDraft } = useLocalSearchParams<{
     sku?: string; capturedAt?: string; mode?: string; photoDraft?: string;
@@ -215,7 +222,7 @@ export default function AddItemScreen() {
   const handleAiSend = () => {
     const draft = parseInventoryDescription(aiInput);
     setParsedPreview(draft);
-    setError(draft ? undefined : 'Enter a description with a product name.');
+    setError(draft ? undefined : t('Enter a description with a product name.'));
   };
 
   const applyDescription = (draft: InventoryDescription, transcript?: string) => {
@@ -244,17 +251,17 @@ export default function AddItemScreen() {
     setAiInput(transcript);
     const draft = parseInventoryDescription(transcript);
     setParsedPreview(draft);
-    setError(draft ? undefined : 'Edit the transcript to include a product name.');
+    setError(draft ? undefined : t('Edit the transcript to include a product name.'));
     if (draft) applyDescription(draft, transcript);
   });
   const voiceBusy = voice.state === 'starting' || voice.state === 'finishing';
   const voiceActive = voice.state !== 'idle';
-  const voiceLabel = {
+  const voiceLabels = {
     idle: 'Speak to add stock',
     starting: 'Starting microphone…',
     listening: 'Listening… Tap to finish',
     finishing: 'Finishing…',
-  }[voice.state];
+  } satisfies Record<typeof voice.state, Message>;
 
   const handleVoicePress = () => {
     if (!voiceActive) {
@@ -269,15 +276,15 @@ export default function AddItemScreen() {
     if (saving || conflicts.length || loadingProducts) return;
     setError(undefined);
     if (!productName.trim() || !cleanSku) {
-      setError('Enter a product name and SKU.');
+      setError(t('Enter a product name and SKU.'));
       return;
     }
     if (!isSingle && !sizes.length) {
-      setError('Enter at least one variant.');
+      setError(t('Enter at least one variant.'));
       return;
     }
     if (!isSingle && totalToAllocate !== undefined && sizes.some(({ index }) => !variantDraft.quantities[index]?.trim())) {
-      setError(`Enter a quantity for each size to allocate the ${totalToAllocate} units.`);
+      setError(t('Enter a quantity for each size to allocate the {totalToAllocate} units.', { totalToAllocate }));
       return;
     }
     const prices = [Number(costPrice), Number(sellingPrice)];
@@ -287,7 +294,7 @@ export default function AddItemScreen() {
     if (!prices.every((price) => Number.isFinite(price) && price >= 0) ||
       !variants.every(({ stockQty }) => Number.isSafeInteger(stockQty) && stockQty >= 0) ||
       (reorder.trim() && (!Number.isSafeInteger(Number(reorder)) || Number(reorder) < 0))) {
-      setError('Enter valid prices and whole-number stock quantities.');
+      setError(t('Enter valid prices and whole-number stock quantities.'));
       return;
     }
     setSaving(true);
@@ -304,7 +311,7 @@ export default function AddItemScreen() {
       });
       router.dismissTo('/(tabs)/stock');
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not save the product.');
+      setError(error instanceof Error ? error.message : t('Could not save the product.'));
     } finally {
       setSaving(false);
     }
@@ -312,7 +319,7 @@ export default function AddItemScreen() {
 
   return (
     <ScreenWrapper scroll={false}>
-      <Header title="Add Item" />
+      <Header title={t('Add Item')} />
 
       <View className="flex-1">
         <ScrollView className="flex-1" contentContainerClassName="p-4 pb-28 gap-5">
@@ -328,17 +335,15 @@ export default function AddItemScreen() {
             className="flex-row items-center justify-center gap-2 rounded-2xl bg-primary-light px-4 py-3"
           >
             <Mic size={18} color={colors.light.primary} />
-            <Text className="text-primary font-semibold" accessibilityLiveRegion="polite">{voiceLabel}</Text>
+            <Text className="text-primary font-semibold" accessibilityLiveRegion="polite">{t(voiceLabels[voice.state])}</Text>
           </Pressable>
 
           {mode === 'AI' ? (
             <View className="gap-5">
               {voice.error && <Text accessibilityLiveRegion="polite" className="text-destructive text-sm">{voice.error}</Text>}
-              <Text className="text-muted-foreground text-sm">
-                Use a plain-English description to prefill the form on this device. Review the details before saving.
-              </Text>
+              <Text className="text-muted-foreground text-sm">{t('Use a plain-English description to prefill the form on this device. Review the details before saving.')}</Text>
               <Card className="bg-success-light border-success/20 gap-3">
-                <Text className="text-success font-semibold text-sm">Try saying:</Text>
+                <Text className="text-success font-semibold text-sm">{t('Try saying:')}</Text>
                 {aiExamples.map((example) => (
                   <Pressable
                     key={example}
@@ -351,13 +356,11 @@ export default function AddItemScreen() {
               </Card>
 
               <View className="gap-2">
-                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Describe what you purchased
-                </Text>
+                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('Describe what you purchased')}</Text>
                 <View className="flex-row items-start gap-2 bg-card border border-border rounded-2xl p-3">
                   <TextInput
                     className="flex-1 text-foreground text-base leading-5"
-                    placeholder="Add 50 Banarasi kurtis..."
+                    placeholder={t('Add 50 Banarasi kurtis...')}
                     placeholderTextColor="#94a3b8"
                     multiline
                     numberOfLines={4}
@@ -366,7 +369,7 @@ export default function AddItemScreen() {
                   />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Parse description"
+                    accessibilityLabel={t('Parse description')}
                     onPress={handleAiSend}
                     disabled={voiceActive}
                     className="w-10 h-10 rounded-full bg-primary items-center justify-center active:opacity-90"
@@ -381,40 +384,40 @@ export default function AddItemScreen() {
           ) : (
             <View className="gap-5">
               {voiceTranscript && (
-                <Text className="text-muted-foreground text-sm" accessibilityLiveRegion="polite">Heard: {voiceTranscript}</Text>
+                <Text className="text-muted-foreground text-sm" accessibilityLiveRegion="polite">{t('Heard: {transcript}', { transcript: voiceTranscript })}</Text>
               )}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={photo ? 'Retake product photo' : 'Take product photo'}
+                accessibilityLabel={photo ? t('Retake product photo') : t('Take product photo')}
                 onPress={() => router.push({ pathname: '/scan', params: { mode: 'inventory-photo' } })}
                 className="h-36 rounded-2xl border-2 border-dashed border-border bg-muted items-center justify-center gap-2 overflow-hidden active:opacity-80"
               >
                 {photo ? (
                   <>
-                    <Image accessibilityLabel="Captured product photo" source={{ uri: photoUri(photo.jpeg) }}
+                    <Image accessibilityLabel={t('Captured product photo')} source={{ uri: photoUri(photo.jpeg) }}
                       style={StyleSheet.absoluteFill} resizeMode="contain" />
-                    <Text className="absolute bottom-2 right-2 rounded-full bg-card px-3 py-1 text-foreground">Retake</Text>
+                    <Text className="absolute bottom-2 right-2 rounded-full bg-card px-3 py-1 text-foreground">{t('Retake')}</Text>
                   </>
                 ) : (
                   <>
                     <Camera size={32} color={colors.light.mutedForeground} />
-                    <Text className="text-muted-foreground font-medium">Take product photo</Text>
+                    <Text className="text-muted-foreground font-medium">{t('Take product photo')}</Text>
                   </>
                 )}
               </Pressable>
 
               <Input
-                label="Product Name"
-                placeholder="e.g. Banarasi Silk Kurti"
+                label={t('Product Name')}
+                placeholder={t('e.g. Banarasi Silk Kurti')}
                 value={productName}
                 onChangeText={setProductName}
               />
 
               <View className="flex-row items-end gap-2">
-                <Input label="SKU" accessibilityLabel="SKU" placeholder="e.g. KURTI-001" value={sku} onChangeText={setSku} autoCapitalize="characters" containerClassName="flex-1" />
+                <Input label="SKU" accessibilityLabel="SKU" placeholder={t('e.g. KURTI-001')} value={sku} onChangeText={setSku} autoCapitalize="characters" containerClassName="flex-1" />
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Scan SKU"
+                  accessibilityLabel={t('Scan SKU')}
                   onPress={() => router.push({ pathname: '/scan', params: { mode: 'sku' } })}
                   className="w-12 h-12 rounded-2xl bg-primary-light items-center justify-center"
                 >
@@ -424,52 +427,49 @@ export default function AddItemScreen() {
               {conflicts.map(({ code, product }) => (
                 <View key={`${code}:${product.id}`} className="gap-2 rounded-2xl bg-muted p-4">
                   <Text accessibilityLiveRegion="polite" className="text-foreground">
-                    {code === cleanSku ? 'This code' : `Code ${code}`} already belongs to {product.name}.
+                    {t('Code {code} already belongs to {name}.', { code, name: product.name })}
                   </Text>
                   <Pressable
                     accessibilityRole="link"
                     onPress={() => router.push({ pathname: '/product/[id]', params: { id: product.id } })}
                   >
-                    <Text className="text-primary font-semibold">View existing product</Text>
+                    <Text className="text-primary font-semibold">{t('View existing product')}</Text>
                   </Pressable>
                 </View>
               ))}
 
               <View className="gap-2">
-                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Category
-                </Text>
+                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('Category')}</Text>
                 <ChipGroup
                   options={categories.filter((c) => c !== 'All')}
                   value={category}
                   onChange={setCategory}
+                  label={t}
                 />
               </View>
 
               <View className="gap-2">
-                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  Product Type
-                </Text>
-                <ChipGroup options={productTypes} value={productType} onChange={setProductType} />
+                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('Product Type')}</Text>
+                <ChipGroup options={productTypes} value={productType} onChange={setProductType} label={t} />
               </View>
 
               {!isSingle && (
                 <>
                   {totalToAllocate !== undefined && (
-                    <Text className="text-muted-foreground text-sm">Distribute the {totalToAllocate} units across these sizes.</Text>
+                    <Text className="text-muted-foreground text-sm">{t('Distribute the {totalToAllocate} units across these sizes.', { totalToAllocate })}</Text>
                   )}
                   <Input
-                    label="Variants"
-                    accessibilityLabel="Variants"
-                    placeholder="e.g. S, M, L"
+                    label={t('Variants')}
+                    accessibilityLabel={t('Variants')}
+                    placeholder={t('e.g. S, M, L')}
                     value={variantDraft.names}
                     onChangeText={updateVariantNames}
                   />
                   {sizes.map(({ name, index }) => (
                     <Input
                       key={name}
-                      label={`Opening Stock — ${name}`}
-                      accessibilityLabel={`Opening Stock — ${name}`}
+                      label={t('Opening Stock — {name}', { name })}
+                      accessibilityLabel={t('Opening Stock — {name}', { name })}
                       placeholder="0"
                       keyboardType="number-pad"
                       value={variantDraft.quantities[index] ?? ''}
@@ -485,7 +485,7 @@ export default function AddItemScreen() {
               <View className="flex-row gap-3">
                 {isSingle && (
                   <Input
-                    label="Opening Stock"
+                    label={t('Opening Stock')}
                     placeholder="0"
                     keyboardType="number-pad"
                     value={openingStock}
@@ -494,16 +494,14 @@ export default function AddItemScreen() {
                   />
                 )}
                 <View className="flex-1 gap-2">
-                  <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Unit
-                  </Text>
-                  <ChipGroup options={units} value={unit} onChange={setUnit} />
+                  <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('Unit')}</Text>
+                  <ChipGroup options={units} value={unit} onChange={setUnit} label={(option) => option === 'kg' || option === 'm' ? option : t(option)} />
                 </View>
               </View>
 
               <View className="flex-row gap-3">
                 <Input
-                  label="Cost Price (₹)"
+                  label={t('Cost Price (₹)')}
                   placeholder="0"
                   keyboardType="number-pad"
                   value={costPrice}
@@ -511,7 +509,7 @@ export default function AddItemScreen() {
                   containerClassName="flex-1"
                 />
                 <Input
-                  label="Selling Price (₹)"
+                  label={t('Selling Price (₹)')}
                   placeholder="0"
                   keyboardType="number-pad"
                   value={sellingPrice}
@@ -521,15 +519,13 @@ export default function AddItemScreen() {
               </View>
 
               <View className="gap-2">
-                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                  GST Rate
-                </Text>
+                <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('GST Rate')}</Text>
                 <ChipGroup options={gstRates} value={gstRate} onChange={setGstRate} />
               </View>
 
               <Input
-                label="Supplier Name"
-                placeholder="e.g. Fabrics Wholesale"
+                label={t('Supplier Name')}
+                placeholder={t('e.g. Fabrics Wholesale')}
                 value={supplierName}
                 onChangeText={setSupplierName}
               />
@@ -539,7 +535,7 @@ export default function AddItemScreen() {
                 onPress={() => setMoreOpen((v) => !v)}
                 className="flex-row items-center justify-between py-2 active:opacity-80"
               >
-                <Text className="text-sm font-semibold text-foreground">More Details</Text>
+                <Text className="text-sm font-semibold text-foreground">{t('More Details')}</Text>
                 {moreOpen ? (
                   <ChevronDown size={20} color={colors.light.mutedForeground} />
                 ) : (
@@ -550,14 +546,14 @@ export default function AddItemScreen() {
               {moreOpen && (
                 <View className="gap-4">
                   <Input
-                    label="HSN Code"
+                    label={t('HSN Code')}
                     placeholder="6104"
                     keyboardType="number-pad"
                     value={hsn}
                     onChangeText={setHsn}
                   />
                   <Input
-                    label="Reorder Level"
+                    label={t('Reorder Level')}
                     placeholder="10"
                     keyboardType="number-pad"
                     value={reorder}
@@ -581,7 +577,7 @@ export default function AddItemScreen() {
             loading={saving}
             className="bg-success rounded-full"
           >
-            {mode === 'Form' ? 'Save to Inventory' : 'Continue to Form'}
+            {mode === 'Form' ? t('Save to Inventory') : t('Continue to Form')}
           </Button>
         </View>
       </View>

@@ -11,8 +11,10 @@ import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { api } from '@/lib/api';
 import { useCustomers } from '@/lib/merchant-data';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 export default function CustomerSelectScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { items, subtotal, setCustomer } = useCartStore();
   const { data: customers, loading, error } = useCustomers();
@@ -48,7 +50,7 @@ export default function CustomerSelectScreen() {
       });
       handleSelectCustomer(id);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Could not add customer.');
+      setSaveError(error instanceof Error ? error.message : t('Could not add customer.'));
     } finally {
       setSaving(false);
     }
@@ -65,12 +67,12 @@ export default function CustomerSelectScreen() {
 
   return (
     <ScreenWrapper className="bg-background">
-      <Header title="Select Customer" />
+      <Header title={t('Select Customer')} />
 
       <View className="px-4 pt-4 gap-4">
         <Input
           variant="search"
-          placeholder="Search by name or phone..."
+          placeholder={t('Search by name or phone...')}
           value={query}
           onChangeText={setQuery}
           leftIcon={<Search size={18} color={colors.light.mutedForeground} />}
@@ -79,13 +81,14 @@ export default function CustomerSelectScreen() {
         <View className="flex-row items-center gap-3 bg-card border border-border rounded-2xl px-4 py-3">
           <Text className="text-2xl">🛍️</Text>
           <Text className="text-sm text-foreground">
-            Billing {itemCount} {itemCount === 1 ? 'Item' : 'Items'} · {formatCurrency(subtotal())}
+            {t(itemCount === 1 ? 'Billing {count} Item · {amount}' : 'Billing {count} Items · {amount}', {
+              count: itemCount,
+              amount: formatCurrency(subtotal()),
+            })}
           </Text>
         </View>
 
-        <Button variant="outline" onPress={() => handleSelectCustomer(null)} disabled={saving}>
-          Continue as walk-in
-        </Button>
+        <Button variant="outline" onPress={() => handleSelectCustomer(null)} disabled={saving}>{t('Continue as walk-in')}</Button>
 
         <Pressable
           onPress={() => setExpanded((e) => !e)}
@@ -96,8 +99,8 @@ export default function CustomerSelectScreen() {
               <Plus size={20} color={colors.light.primary} />
             </View>
             <View>
-              <Text className="text-foreground font-semibold">Add new customer</Text>
-              <Text className="text-muted-foreground text-xs">Save customer details</Text>
+              <Text className="text-foreground font-semibold">{t('Add new customer')}</Text>
+              <Text className="text-muted-foreground text-xs">{t('Save customer details')}</Text>
             </View>
           </View>
           {expanded ? <ChevronDown size={20} color={colors.light.mutedForeground} /> : <ChevronRight size={20} color={colors.light.mutedForeground} />}
@@ -105,24 +108,20 @@ export default function CustomerSelectScreen() {
 
         {expanded && (
           <View className="bg-card border border-border rounded-2xl p-4 gap-4">
-            <Input label="Name" placeholder="Customer name" value={newName} onChangeText={setNewName} />
+            <Input label={t('Name')} placeholder={t('Customer name')} value={newName} onChangeText={setNewName} />
             <Input
-              label="Phone (optional)"
-              placeholder="Phone number"
+              label={t('Phone (optional)')}
+              placeholder={t('Phone number')}
               keyboardType="phone-pad"
               value={newPhone}
               onChangeText={setNewPhone}
             />
             {saveError && <Text className="text-destructive text-sm">{saveError}</Text>}
-            <Button onPress={handleAddAndSelect} loading={saving} disabled={!newName.trim()}>
-              Add & Select
-            </Button>
+            <Button onPress={handleAddAndSelect} loading={saving} disabled={!newName.trim()}>{t('Add & Select')}</Button>
           </View>
         )}
 
-        <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.6px] mt-2">
-          Customers
-        </Text>
+        <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-[0.6px] mt-2">{t('Customers')}</Text>
 
         <View className="bg-card border border-border rounded-2xl overflow-hidden">
           {filteredCustomers.map((customer, index) => {
@@ -150,7 +149,7 @@ export default function CustomerSelectScreen() {
 
           {filteredCustomers.length === 0 && (
             <View className="items-center py-8">
-              <Text className="text-muted-foreground">{error ?? (loading ? 'Loading customers…' : 'No customers found.')}</Text>
+              <Text className="text-muted-foreground">{error ?? (loading ? t('Loading customers…') : t('No customers found.'))}</Text>
             </View>
           )}
         </View>

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { View, Text, Pressable } from 'react-native';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Button } from '@/components/ui/Button';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 const pages = [
   {
@@ -23,9 +24,10 @@ const pages = [
     description:
       'Create professional bills and share them via WhatsApp, PDF, or print — all in seconds.',
   },
-];
+] as const;
 
 export default function OnboardingScreen() {
+  const { hasSelectedLanguage, t } = useLanguage();
   const router = useRouter();
   const [page, setPage] = useState(0);
   const isLast = page === pages.length - 1;
@@ -38,13 +40,15 @@ export default function OnboardingScreen() {
     }
   };
 
+  if (!hasSelectedLanguage) return <Redirect href="/(onboarding)/language" />;
+
   return (
     <ScreenWrapper scroll={false} className="bg-card">
       <View className="flex-1 px-6 py-8">
         {/* Top bar */}
         <View className="flex-row justify-end">
           <Pressable onPress={() => router.replace('/(auth)/sign-in')}>
-            <Text className="text-base text-muted-foreground font-medium">Cancel</Text>
+            <Text className="text-base text-muted-foreground font-medium">{t('Cancel')}</Text>
           </Pressable>
         </View>
 
@@ -53,10 +57,10 @@ export default function OnboardingScreen() {
           <Text className="text-7xl">{pages[page].emoji}</Text>
           <View className="items-center gap-3 px-2">
             <Text className="text-2xl font-bold text-foreground text-center">
-              {pages[page].title}
+              {t(pages[page].title)}
             </Text>
             <Text className="text-base text-muted-foreground text-center leading-6">
-              {pages[page].description}
+              {t(pages[page].description)}
             </Text>
           </View>
         </View>
@@ -75,7 +79,7 @@ export default function OnboardingScreen() {
 
         {/* CTA */}
         <Button onPress={handleContinue} size="lg" className="w-full">
-          {isLast ? 'Get Started — It\'s Free →' : 'Continue →'}
+          {isLast ? t('Get Started — It\'s Free →') : t('Continue →')}
         </Button>
       </View>
     </ScreenWrapper>

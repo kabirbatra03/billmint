@@ -7,8 +7,10 @@ import { formatCurrency } from '@/constants/catalog';
 import { useBillingSession } from '@/lib/billing-session';
 import { useUdhaarCustomers } from '@/lib/merchant-data';
 import type { UdhaarSummary } from '@/lib/udhaar';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function CustomerRow({ customer }: { customer: UdhaarSummary }) {
+  const { t } = useLanguage();
   const router = useRouter();
   return (
     <Pressable accessibilityRole="button"
@@ -19,13 +21,14 @@ function CustomerRow({ customer }: { customer: UdhaarSummary }) {
         {customer.phone && <Text className="text-sm text-muted-foreground">{customer.phone}</Text>}
       </View>
       <Text className="font-bold text-primary">
-        {customer.balanceDue > 0 ? formatCurrency(customer.balanceDue) : 'Settled'}
+        {customer.balanceDue > 0 ? formatCurrency(customer.balanceDue) : t('Settled')}
       </Text>
     </Pressable>
   );
 }
 
 export default function UdhaarScreen() {
+  const { t } = useLanguage();
   const { online } = useBillingSession();
   const { data, error, loading, refresh, pendingCount } = useUdhaarCustomers();
   const pending = data?.filter((customer) => customer.balanceDue > 0);
@@ -33,29 +36,30 @@ export default function UdhaarScreen() {
 
   return (
     <ScreenWrapper>
-      <Header title="Udhaar" />
+      <Header title={t('Udhaar')} />
       <View className="gap-3 px-4 py-4">
         {pendingCount > 0 && (
           <Text className="text-sm text-amber-900">
-            {pendingCount === 1 ? 'One udhaar invoice is' : `${pendingCount} udhaar invoices are`} waiting to sync and not included yet.
+            {pendingCount === 1 ? t('One udhaar invoice is waiting to sync and not included yet.')
+              : t('{count} udhaar invoices are waiting to sync and not included yet.', { count: pendingCount })}
           </Text>
         )}
-        {!online ? <Text className="text-muted-foreground">Reconnect to view current udhaar balances.</Text>
-          : loading ? <Text className="text-muted-foreground">Loading udhaar balances…</Text>
+        {!online ? <Text className="text-muted-foreground">{t('Reconnect to view current udhaar balances.')}</Text>
+          : loading ? <Text className="text-muted-foreground">{t('Loading udhaar balances…')}</Text>
           : error ? (
             <>
               <Text className="text-destructive">{error}</Text>
-              <Button variant="outline" onPress={refresh}>Try again</Button>
+              <Button variant="outline" onPress={refresh}>{t('Try again')}</Button>
             </>
           ) : (
             <>
-              <Text className="text-lg font-bold text-foreground">Pending balances</Text>
+              <Text className="text-lg font-bold text-foreground">{t('Pending balances')}</Text>
               {pending?.length
                 ? pending.map((customer) => <CustomerRow key={customer.id} customer={customer} />)
-                : <Text className="text-muted-foreground">No pending udhaar balances.</Text>}
+                : <Text className="text-muted-foreground">{t('No pending udhaar balances.')}</Text>}
               {!!settled?.length && (
                 <>
-                  <Text className="mt-3 text-lg font-bold text-foreground">Settled customers</Text>
+                  <Text className="mt-3 text-lg font-bold text-foreground">{t('Settled customers')}</Text>
                   {settled.map((customer) => <CustomerRow key={customer.id} customer={customer} />)}
                 </>
               )}

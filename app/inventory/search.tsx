@@ -12,6 +12,7 @@ import { categories, formatCurrency, type Category } from '@/constants/catalog';
 import { cartLine, catalogSummary, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function CategoryChip({
   label,
@@ -37,6 +38,7 @@ function CategoryChip({
 }
 
 export default function ProductSearchScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
@@ -89,7 +91,7 @@ export default function ProductSearchScreen() {
 
   return (
     <ScreenWrapper scroll={false}>
-      <Header title="Search Products" />
+      <Header title={t('Search Products')} />
 
       <View className="flex-1">
         <ScrollView
@@ -98,7 +100,7 @@ export default function ProductSearchScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Input
-            placeholder="Search products..."
+            placeholder={t('Search products...')}
             value={search}
             onChangeText={setSearch}
             leftIcon={<Search size={20} color={colors.light.mutedForeground} />}
@@ -112,7 +114,7 @@ export default function ProductSearchScreen() {
             {categories.map((category) => (
               <CategoryChip
                 key={category}
-                label={category}
+                label={t(category)}
                 active={activeCategory === category}
                 onPress={() => setActiveCategory(category)}
               />
@@ -122,7 +124,7 @@ export default function ProductSearchScreen() {
           <View className="gap-3">
             {!filteredProducts.length && (
               <Text className="text-muted-foreground text-center p-4">
-                {error ?? (loading ? 'Loading products…' : 'No matching products.')}
+                {error ?? (loading ? t('Loading products…') : t('No matching products.'))}
               </Text>
             )}
             {filteredProducts.flatMap((product) => product.variants.map((variant) => {
@@ -138,9 +140,7 @@ export default function ProductSearchScreen() {
                   </View>
                   <View className="flex-1 gap-1">
                     <Text className="text-sm font-semibold text-foreground">{product.name}</Text>
-                    <Text className="text-xs text-muted-foreground">
-                      {product.sku} · {variant.name} · {available} available
-                    </Text>
+                    <Text className="text-xs text-muted-foreground">{t('{sku} · {name} · {available} available', { sku: product.sku, name: variant.name, available })}</Text>
                     <Text className="text-sm font-bold text-primary">
                       {formatCurrency(variant.price)}
                     </Text>
@@ -190,9 +190,7 @@ export default function ProductSearchScreen() {
                   {formatCurrency(totalSelected)}
                 </Text>
               </View>
-              <Button onPress={handleAddToCart} className="bg-success rounded-full px-6">
-                Add to Cart
-              </Button>
+              <Button onPress={handleAddToCart} className="bg-success rounded-full px-6">{t('Add to Cart')}</Button>
             </View>
           </View>
         )}

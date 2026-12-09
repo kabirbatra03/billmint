@@ -12,15 +12,16 @@ import { signUp } from '@/lib/auth';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { User, Lock, Eye, EyeOff } from '@/components/ui/icons';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function PasswordInput({
   value,
   onChangeText,
-  placeholder = 'Password',
+  placeholder,
 }: {
   value: string;
   onChangeText: (text: string) => void;
-  placeholder?: string;
+  placeholder: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -42,6 +43,7 @@ function PasswordInput({
 }
 
 export default function SignUpScreen() {
+  const { t } = useLanguage();
   const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -52,15 +54,15 @@ export default function SignUpScreen() {
 
   const handleSignUp = async () => {
     if (!name.trim() || !email.trim() || !password) {
-      setError('Please fill in all fields.');
+      setError(t('Please fill in all fields.'));
       return;
     }
     if (password !== confirm) {
-      setError('Passwords do not match.');
+      setError(t('Passwords do not match.'));
       return;
     }
     if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      setError(t('Password must be at least 8 characters.'));
       return;
     }
 
@@ -73,10 +75,10 @@ export default function SignUpScreen() {
         password,
       });
       if (result.error) {
-        setError(result.error.message ?? 'Could not create account. Please try again.');
+        setError(result.error.message ?? t('Could not create account. Please try again.'));
       }
     } catch (err: any) {
-      setError(err?.message ?? 'Something went wrong. Please try again.');
+      setError(err?.message ?? t('Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -96,22 +98,22 @@ export default function SignUpScreen() {
               <Text className="text-primary-foreground text-3xl font-bold">B</Text>
             </View>
             <View className="items-center gap-1">
-              <Text className="text-2xl font-bold text-foreground">Create your account</Text>
-              <Text className="text-sm text-muted-foreground">Start your free trial</Text>
+              <Text className="text-2xl font-bold text-foreground">{t('Create your account')}</Text>
+              <Text className="text-sm text-muted-foreground">{t('Start your free trial')}</Text>
             </View>
           </View>
 
           {/* Form */}
           <View className="gap-4">
             <Input
-              label="Full Name"
+              label={t('Full Name')}
               placeholder="Arjun Mehta"
               value={name}
               onChangeText={setName}
               leftIcon={<User size={20} color="#64748b" />}
             />
             <Input
-              label="Email"
+              label={t('Email')}
               placeholder="you@example.com"
               value={email}
               onChangeText={setEmail}
@@ -120,19 +122,15 @@ export default function SignUpScreen() {
               leftIcon={<User size={20} color="#64748b" />}
             />
             <View className="gap-2">
-              <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Password
-              </Text>
-              <PasswordInput value={password} onChangeText={setPassword} placeholder="Password" />
+              <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('Password')}</Text>
+              <PasswordInput value={password} onChangeText={setPassword} placeholder={t('Password')} />
             </View>
             <View className="gap-2">
-              <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Confirm Password
-              </Text>
+              <Text className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{t('Confirm Password')}</Text>
               <PasswordInput
                 value={confirm}
                 onChangeText={setConfirm}
-                placeholder="Confirm password"
+                placeholder={t('Confirm password')}
               />
             </View>
 
@@ -140,9 +138,7 @@ export default function SignUpScreen() {
               <Text className="text-sm text-destructive text-center">{error}</Text>
             )}
 
-            <Button onPress={handleSignUp} loading={loading} size="lg" className="w-full">
-              Create Account
-            </Button>
+            <Button onPress={handleSignUp} loading={loading} size="lg" className="w-full">{t('Create Account')}</Button>
           </View>
 
           {/* Footer */}
@@ -150,9 +146,7 @@ export default function SignUpScreen() {
             onPress={() => router.push('/(auth)/sign-in')}
             className="self-center"
           >
-            <Text className="text-sm text-muted-foreground">
-              Already have an account?{' '}
-              <Text className="text-primary font-semibold">Sign in</Text>
+            <Text className="text-sm text-muted-foreground">{t('Already have an account?')}{' '}<Text className="text-primary font-semibold">{t('Sign in')}</Text>
             </Text>
           </Pressable>
         </View>
