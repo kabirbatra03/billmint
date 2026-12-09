@@ -56,7 +56,7 @@ export default function InvoiceSuccessScreen() {
               {invoice.pendingSyncError && <Text className="text-center text-destructive">{invoice.pendingSyncError}</Text>}
               <Text className="text-base text-muted-foreground">{invoice.customer?.name ?? t('Walk-in customer')}</Text>
               <Text className="text-muted-foreground text-sm">
-                {formatDate(language, new Date(invoice.issueDate), { day: 'numeric', month: 'short', year: 'numeric' })}
+                {formatDate(language, new Date(invoice.issueDate))}
               </Text>
             </Card>
 

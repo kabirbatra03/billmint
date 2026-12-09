@@ -81,7 +81,10 @@ export default function CustomerSelectScreen() {
         <View className="flex-row items-center gap-3 bg-card border border-border rounded-2xl px-4 py-3">
           <Text className="text-2xl">🛍️</Text>
           <Text className="text-sm text-foreground">
-            Billing {itemCount} {itemCount === 1 ? t('Item') : t('Items')} · {formatCurrency(subtotal())}
+            {t(itemCount === 1 ? 'Billing {count} Item · {amount}' : 'Billing {count} Items · {amount}', {
+              count: itemCount,
+              amount: formatCurrency(subtotal()),
+            })}
           </Text>
         </View>
 

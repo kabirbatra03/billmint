@@ -183,7 +183,7 @@ export default function QuickBillScreen() {
           className="bg-success"
           textClassName="text-lg"
         >
-          + Add to Cart {total > 0 ? `• ${formatCurrency(total)}` : ''}
+          {`+ ${t('Add to Cart')}${total > 0 ? ` • ${formatCurrency(total)}` : ''}`}
         </Button>
       </View>
     </ScreenWrapper>

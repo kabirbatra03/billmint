@@ -16,7 +16,7 @@ import { formatDate } from '@/lib/i18n';
 
 export default function UdhaarCustomerScreen() {
   const { language, t } = useLanguage();
-  const displayDate = (value: string) => formatDate(language, new Date(value), { day: 'numeric', month: 'short', year: 'numeric' });
+  const displayDate = (value: string) => formatDate(language, new Date(value));
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { owner, online } = useBillingSession();

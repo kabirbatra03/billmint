@@ -90,3 +90,69 @@ test('translation leaves amounts and invoice IDs unchanged and dates use Latin d
     assert.match(formatDate(code, new Date('2026-02-26T00:00:00Z'), { timeZone: 'UTC', year: 'numeric' }), /2026/);
   }
 });
+
+test('quick-bill CTA and both billing summary counts are localized with the original amount', () => {
+  const amount = '₹500';
+  for (const { code } of languages) {
+    const addToCart = translate(code, 'Add to Cart');
+    const single = translate(code, 'Billing {count} Item · {amount}', { count: 1, amount });
+    const multiple = translate(code, 'Billing {count} Items · {amount}', { count: 12, amount });
+    assert.equal(addToCart === 'Add to Cart', code === 'en', code);
+    assert.match(single, /\b1\b/);
+    assert.match(multiple, /\b12\b/);
+    assert.ok(single.includes(amount) && multiple.includes(amount), code);
+    assert.equal(single.startsWith('Billing ') || multiple.startsWith('Billing '), code === 'en', code);
+  }
+  assert.equal(translate('pa', 'Add to Cart'), 'ਕਾਰਟ ਵਿੱਚ ਸ਼ਾਮਲ ਕਰੋ');
+  assert.equal(translate('pa', 'Billing {count} Item · {amount}', { count: 1, amount }), '1 ਚੀਜ਼ ਦਾ ਬਿੱਲ · ₹500');
+});
+
+const sampleDate = new Date('2026-02-26T12:00:00Z');
+const dashboardDate = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' } as const;
+const reportMonth = { month: 'long', year: 'numeric', timeZone: 'UTC' } as const;
+const dateScripts = {
+  en: /Feb/,
+  hi: /\p{Script=Devanagari}/u,
+  hinglish: /Farvari/,
+  mr: /\p{Script=Devanagari}/u,
+  ta: /\p{Script=Tamil}/u,
+  te: /\p{Script=Telugu}/u,
+  gu: /\p{Script=Gujarati}/u,
+  bn: /\p{Script=Bengali}/u,
+  kn: /\p{Script=Kannada}/u,
+  pa: /\p{Script=Gurmukhi}/u,
+};
+
+function checkLocalizedDates() {
+  for (const { code } of languages) {
+    const invoice = formatDate(code, new Date(2026, 1, 26, 12));
+    const dashboard = formatDate(code, sampleDate, dashboardDate);
+    const reportDaily = formatDate(code, sampleDate, { ...reportMonth, day: 'numeric' });
+    const reportMonthly = formatDate(code, sampleDate, reportMonth);
+    for (const label of [invoice, dashboard, reportDaily, reportMonthly]) {
+      assert.match(label, dateScripts[code], code);
+      assert.match(label, /2026/, code);
+      assert.doesNotMatch(label.replace(/[0-9]/g, ''), /\p{Nd}/u, code);
+    }
+    for (const label of [invoice, dashboard, reportDaily]) assert.match(label, /26/, code);
+  }
+}
+
+test('invoice, dashboard, and report dates localize names and keep Latin digits in every locale', () => {
+  checkLocalizedDates();
+  assert.match(formatDate('hinglish', sampleDate, dashboardDate), /Guruvaar.*Farvari/);
+});
+
+test('date labels use bundled month and weekday names when Intl silently falls back to English', (context) => {
+  const english = new Intl.DateTimeFormat('en-IN').resolvedOptions();
+  context.mock.method(Intl.DateTimeFormat.prototype, 'resolvedOptions', () => english);
+  checkLocalizedDates();
+  assert.equal(formatDate('pa', sampleDate, dashboardDate), 'ਵੀਰਵਾਰ, 26 ਫ਼ਰਵਰੀ 2026');
+  assert.equal(formatDate('pa', sampleDate, reportMonth), 'ਫ਼ਰਵਰੀ 2026');
+});
+
+test('date labels survive an Intl runtime that rejects locale options', (context) => {
+  context.mock.method(Intl, 'DateTimeFormat', () => { throw new RangeError('Unsupported locale'); });
+  assert.equal(formatDate('hi', sampleDate, dashboardDate), 'गुरुवार, 26 फ़रवरी 2026');
+  assert.equal(formatDate('en', sampleDate, reportMonth), 'February 2026');
+});
