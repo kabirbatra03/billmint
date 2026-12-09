@@ -10,13 +10,8 @@ import { Badge } from '@/components/ui/Badge';
 import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { invoiceTotals, roundMoney } from '@/lib/money';
+import { quickBillItemNames, quickFills, type QuickBillItem } from '@/lib/quick-bill';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-
-const quickFills = [
-  { label: 'Tailoring', price: 500 },
-  { label: 'Alteration', price: 150 },
-  { label: 'Packaging', price: 50 },
-] as const;
 
 const gstRates = [0, 5, 12, 18, 28];
 
@@ -26,7 +21,7 @@ export default function QuickBillScreen() {
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
 
-  const [itemName, setItemName] = useState('');
+  const [item, setItem] = useState<QuickBillItem>('');
   const [description, setDescription] = useState('');
   const [unitPrice, setUnitPrice] = useState('');
   const [quantity, setQuantity] = useState(1);
@@ -41,16 +36,18 @@ export default function QuickBillScreen() {
     0,
   );
 
-  function applyQuickFill(label: string, price: number) {
-    setItemName(label);
-    setUnitPrice(String(price));
+  const { name, displayName } = quickBillItemNames(item, t);
+
+  function applyQuickFill(fill: typeof quickFills[number]) {
+    setItem(fill);
+    setUnitPrice(String(fill.price));
   }
 
   function handleAddToCart() {
-    if (!itemName.trim() || !validPrice) return;
+    if (!name || !validPrice) return;
 
     addItem({
-      name: itemName.trim(),
+      name,
       description: description.trim(),
       quantity,
       unitPrice: priceNum,
@@ -84,7 +81,7 @@ export default function QuickBillScreen() {
             {quickFills.map((fill) => (
               <Pressable
                 key={fill.label}
-                onPress={() => applyQuickFill(t(fill.label), fill.price)}
+                onPress={() => applyQuickFill(fill)}
                 className="px-4 py-2 rounded-full border border-border bg-card active:opacity-80"
               >
                 <Text className="text-foreground text-sm font-medium">
@@ -99,8 +96,8 @@ export default function QuickBillScreen() {
           <Input
             label={t('Item Name')}
             placeholder={t('e.g. Tailoring')}
-            value={itemName}
-            onChangeText={setItemName}
+            value={displayName}
+            onChangeText={setItem}
           />
           <Input
             label={t('Description (optional)')}
@@ -182,7 +179,7 @@ export default function QuickBillScreen() {
       >
         <Button
           onPress={handleAddToCart}
-          disabled={!itemName.trim() || !validPrice}
+          disabled={!name || !validPrice}
           className="bg-success"
           textClassName="text-lg"
         >
