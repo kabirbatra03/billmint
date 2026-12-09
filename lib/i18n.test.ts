@@ -44,6 +44,12 @@ test('Tamil distinguishes signing out from signing in', () => {
   assert.notEqual(translate('ta', 'Sign Out'), translate('ta', 'Sign In'));
 });
 
+test('Hindi uses shop as a noun and tells merchants to track what sells', () => {
+  assert.match(translate('hi', 'Shop GST details'), /^दुकान का GST/);
+  assert.match(translate('hi', 'Shop GST details saved.'), /^दुकान का GST.*सहेज दिया गया/);
+  assert.match(translate('hi', 'Know your stock levels, get low-stock alerts, and never lose sight of what is selling.'), /जानें कि कौन-से सामान बिक रहे हैं/);
+});
+
 test('translation leaves amounts and invoice IDs unchanged and dates use Latin digits', () => {
   const amount = '₹1,24,567.89';
   const invoiceNumber = 'INV-0012';

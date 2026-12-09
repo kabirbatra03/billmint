@@ -246,7 +246,7 @@ export const messages = {
     pa: "ਸਭ ਕੁਝ",
   },
   "All invoices are settled.": {
-    hi: "सभी चालानों का निपटारा कर दिया जाता है।",
+    hi: "सभी बिलों का भुगतान हो चुका है।",
     hinglish: "Sabhi caalaanon kaa nipataaraa kar diyaa jaataa hai.",
     mr: "सर्व पावत्या निकाली काढल्या जातात.",
     ta: "அனைத்து விலைப்பட்டியல்களும் தீர்க்கப்பட்டுள்ளன.",
@@ -510,7 +510,7 @@ export const messages = {
     pa: "ਬਾਰਕੋਡ ਸਕੈਨਰ",
   },
   "Bill a one-off item that is not tracked in inventory. No stock will be deducted.": {
-    hi: "एक बार की वस्तु का बिल करें जिसे इन्वेंट्री में ट्रैक नहीं किया गया है। कोई स्टॉक नहीं काटा जाएगा।",
+    hi: "स्टॉक सूची में दर्ज न होने वाले आइटम का बिल बनाएँ। स्टॉक से कोई मात्रा नहीं घटेगी।",
     hinglish: "Ek baar ki vastu kaa bill karein jise inventri mein traik nahin kiyaa gayaa hai. koi staok nahin kaataa jaaegaa.",
     mr: "एकेरी वस्तूचे बिल करा ज्याचा यादीमध्ये मागोवा घेतला जात नाही. कोणताही साठा कापला जाणार नाही.",
     ta: "சரக்குகளில் கண்காணிக்கப்படாத ஒரு உருப்படியை பில் செய்யுங்கள். எந்தப் பங்கும் கழிக்கப்படாது.",
@@ -730,7 +730,7 @@ export const messages = {
     pa: "ਮੂਲ ਬਿੱਲ ਦੇ ਸਾਹਮਣੇ ਹਰ ਲਾਈਨ ਦੀ ਜਾਂਚ ਕਰੋ। ਸੁਰੱਖਿਅਤ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਕੋਈ ਵੀ ਗੁੰਮ ਹੋਈ ਚੀਜ਼ ਸ਼ਾਮਲ ਕਰੋ।",
   },
   "Check the photo and name, then tap the correct item to bill it.": {
-    hi: "तस्वीर और नाम की जाँच करें, फिर सही वस्तु पर टैप करके उसका बिल भरें।",
+    hi: "फ़ोटो और नाम देखकर उस आइटम पर टैप करें जिसका बिल बनाना है।",
     hinglish: "Tasvir aur naam ki jaa~c karein, phir sahi vastu par taip karke usakaa bill bharen.",
     mr: "फोटो आणि नाव तपासा, नंतर बिल भरण्यासाठी योग्य वस्तूवर टिचकी मारा.",
     ta: "புகைப்படம் மற்றும் பெயரைச் சரிபார்த்து, பின்னர் சரியான பொருளைத் தட்டுவதன் மூலம் பணம் செலுத்துங்கள்.",
@@ -763,7 +763,7 @@ export const messages = {
     pa: "ਬਿੱਲ ਬਣਾਓ · {amount}",
   },
   "Choose Save as PDF in the print dialog, then attach the file in WhatsApp or another app.": {
-    hi: "प्रिंट डायलॉग में सेव को PDF के रूप में चुनें, फिर फ़ाइल को WhatsApp या किसी अन्य ऐप में संलग्न करें।",
+    hi: "प्रिंट स्क्रीन पर ‘PDF के रूप में सहेजें’ चुनें, फिर फ़ाइल को WhatsApp या किसी दूसरे ऐप में भेजें।",
     hinglish: "Print daayalaog mein sev ko PDF ke rup mein chunein, phir faail ko WhatsApp yaa kisi any aip mein sanlagn karein.",
     mr: "प्रिंट संवादामध्ये सेव्ह म्हणून PDF निवडा, नंतर WhatsApp किंवा इतर अॅपमध्ये फाइल संलग्न करा.",
     ta: "அச்சு உரையாடலில் PDF ஆக சேமிக்கவும் என்பதைத் தேர்ந்தெடுத்து, பின்னர் WhatsApp அல்லது வேறு பயன்பாட்டில் கோப்பை இணைக்கவும்.",
@@ -807,7 +807,7 @@ export const messages = {
     pa: "ਰਾਜ ਚੁਣੋ (ਵਿਕਲਪਿਕ)",
   },
   "Choose the stock variant or select New product for each matching item.": {
-    hi: "स्टॉक संस्करण चुनें या प्रत्येक मेल खाने वाली वस्तु के लिए नया उत्पाद चुनें।",
+    hi: "हर मिलते-जुलते आइटम के लिए स्टॉक का प्रकार चुनें या ‘नया उत्पाद’ चुनें।",
     hinglish: "Staok sanskaran chunein yaa pratyek mel khaane vaali vastu ke lie nayaa utpaad chunein.",
     mr: "साठा प्रकार निवडा किंवा प्रत्येक जुळणाऱ्या वस्तूसाठी नवीन उत्पादन निवडा.",
     ta: "பங்கு மாறுபாட்டைத் தேர்ந்தெடுக்கவும் அல்லது பொருந்தக்கூடிய ஒவ்வொரு பொருளுக்கும் புதிய தயாரிப்பைத் தேர்ந்தெடுக்கவும்.",
@@ -884,7 +884,7 @@ export const messages = {
     pa: "ਪਾਸਵਰਡ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ",
   },
   "Connect to the internet to save stock.": {
-    hi: "स्टॉक बचाने के लिए इंटरनेट से जुड़ें।",
+    hi: "स्टॉक का बदलाव सहेजने के लिए इंटरनेट से जुड़ें।",
     hinglish: "Staok bacaane ke lie intaranet se juren.",
     mr: "साठा वाचवण्यासाठी इंटरनेटचा वापर करा.",
     ta: "பங்குகளைச் சேமிக்க இணையத்துடன் இணைக்கவும்.",
@@ -906,7 +906,7 @@ export const messages = {
     pa: "ਵਾਕ-ਇਨ ਜਾਰੀ ਰੱਖੋ",
   },
   "Continue to Form": {
-    hi: "फॉर्म करना जारी रखें",
+    hi: "फ़ॉर्म पर जाएँ",
     hinglish: "Phaorm karna jaari rakhen",
     mr: "फॉर्म सुरू ठेवा",
     ta: "படிவத்தைத் தொடருங்கள்",
@@ -1071,7 +1071,7 @@ export const messages = {
     pa: "ਕੈਮਰਾ ਨਹੀਂ ਖੋਲ੍ਹਿਆ ਜਾ ਸਕਿਆ।",
   },
   "Could not read this photo. Try again with a clear, well-lit bill.": {
-    hi: "इस तस्वीर को पढ़ा नहीं जा सका। एक स्पष्ट, अच्छी तरह से प्रकाशित नोट के साथ फिर से प्रयास करें।",
+    hi: "इस फ़ोटो से बिल नहीं पढ़ पाए। अच्छी रोशनी में ली गई बिल की साफ़ फ़ोटो से फिर कोशिश करें।",
     hinglish: "Isa tasvir ko parhaa nahin jaa sakaa. ek spasht, acchi tarah se prakaashit not ke saath phir se prayaas karein.",
     mr: "हे छायाचित्र वाचता आले नाही. स्पष्ट, चांगल्या प्रकाशाच्या नोटासह पुन्हा प्रयत्न करा.",
     ta: "இந்தப் புகைப்படத்தைப் படிக்க முடியவில்லை. தெளிவான, நன்கு ஒளிரும் பணத்தாளுடன் மீண்டும் முயற்சிக்கவும்.",
@@ -1170,7 +1170,7 @@ export const messages = {
     pa: "ਆਪਣੀ ਭਾਸ਼ਾ ਸੰਭਾਲੀ ਨਹੀਂ ਜਾ ਸਕੀ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
   },
   "Could not sign out.": {
-    hi: "हस्ताक्षर नहीं कर सका।",
+    hi: "साइन आउट नहीं हो पाया।",
     hinglish: "Hastaakshar nahin kar sakaa.",
     mr: "स्वाक्षरी करता आली नाही.",
     ta: "கையெழுத்திட முடியவில்லை.",
@@ -1269,7 +1269,7 @@ export const messages = {
     pa: "ਅਨੁਕੂਲਤਾ",
   },
   "Custom Variants": {
-    hi: "कस्टम संस्करण",
+    hi: "अपने प्रकार जोड़ें",
     hinglish: "Kastam sanskaran",
     mr: "सानुकूलित प्रकार",
     ta: "தனிப்பயன் மாறுபாடுகள்",
@@ -1665,7 +1665,7 @@ export const messages = {
     pa: "{totalToAllocate} ਇਕਾਈਆਂ ਨਿਰਧਾਰਤ ਕਰਨ ਲਈ ਹਰੇਕ ਅਕਾਰ ਲਈ ਇੱਕ ਮਾਤਰਾ ਦਰਜ ਕਰੋ।",
   },
   "Enter a valid 15-character GSTIN to set the shop state.": {
-    hi: "दुकान की स्थिति निर्धारित करने के लिए एक वैध 15-वर्ण GSTIN दर्ज करें।",
+    hi: "दुकान का राज्य तय करने के लिए 15 अक्षरों और अंकों वाला मान्य GSTIN दर्ज करें।",
     hinglish: "Dukaan ki sthiti nirdhaarit karne ke lie ek vaidh 15-varn GSTIN darj karein.",
     mr: "दुकानाची स्थिती निश्चित करण्यासाठी वैध 15 अक्षरे GSTIN प्रविष्ट करा.",
     ta: "கடை நிலையை அமைக்க செல்லுபடியாகும் 15-எழுத்து GSTIN ஐ உள்ளிடவும்.",
@@ -1698,7 +1698,7 @@ export const messages = {
     pa: "{amount} ਤੱਕ ਦੀ ਰਕਮ ਦਰਜ ਕਰੋ।",
   },
   "Enter at least one variant.": {
-    hi: "कम से कम एक संस्करण दर्ज करें।",
+    hi: "कम-से-कम एक प्रकार दर्ज करें।",
     hinglish: "Kam se kam ek sanskaran darj karein.",
     mr: "किमान एक प्रकार प्रविष्ट करा.",
     ta: "குறைந்தபட்சம் ஒரு மாறுபாட்டை உள்ளிடவும்.",
@@ -1808,7 +1808,7 @@ export const messages = {
     pa: "ਪਾਸਵਰਡ ਭੁੱਲ ਗਏ?",
   },
   "Form": {
-    hi: "डेटा प्रविष्टि प्रपत्र",
+    hi: "फ़ॉर्म",
     hinglish: "Form",
     mr: "डेटा प्रविष्टी फॉर्म",
     ta: "தரவு உள்ளீட்டு படிவம்",
@@ -1863,7 +1863,7 @@ export const messages = {
     pa: "GST ਦਰ",
   },
   "GST breakdown": {
-    hi: "GST टूटना",
+    hi: "GST का ब्यौरा",
     hinglish: "GST tutanaa",
     mr: "GST ब्रेकडाउन",
     ta: "GST முறிவு",
@@ -1940,7 +1940,7 @@ export const messages = {
     pa: "ਸ਼ੁਰੂ ਕਰੋ — ਮੁਫ਼ਤ ਹੈ →",
   },
   "Go back and choose a customer for an udhaar bill.": {
-    hi: "वापस जाएँ और आधार बिल के लिए एक ग्राहक चुनें।",
+    hi: "उधार का बिल बनाने के लिए वापस जाएँ और ग्राहक चुनें।",
     hinglish: "Wapas jaae~ aur aadhaar bill ke lie ek customer chunein.",
     mr: "परत जा आणि आधार बिलासाठी ग्राहक निवडा.",
     ta: "திரும்பிச் சென்று ஆதார் கட்டணத்திற்கு ஒரு வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்.",
@@ -2160,7 +2160,7 @@ export const messages = {
     pa: "ਵੇਚੀਆਂ ਗਈਆਂ ਵਸਤਾਂ",
   },
   "Know your stock levels, get low-stock alerts, and never lose sight of what is selling.": {
-    hi: "अपने स्टॉक के स्तर को जानें, कम स्टॉक वाले अलर्ट प्राप्त करें, और क्या बिक रहा है, इस पर कभी ध्यान न दें।",
+    hi: "अपने स्टॉक पर नज़र रखें, स्टॉक कम होने पर अलर्ट पाएँ और जानें कि कौन-से सामान बिक रहे हैं।",
     hinglish: "Apne staok ke star ko jaanen, kam staok vaale alart praapt karein, aur kyaa bik rahaa hai, isa par kabhi dhyaan na den.",
     mr: "तुमच्या समभागांची पातळी जाणून घ्या, कमी समभागांची चेतावणी मिळवा आणि काय विकले जात आहे याकडे कधीही दुर्लक्ष करू नका.",
     ta: "உங்கள் பங்கு நிலைகளை அறிந்து கொள்ளுங்கள், குறைந்த பங்கு எச்சரிக்கைகளைப் பெறுங்கள், மேலும் என்ன விற்பனை செய்யப்படுகிறது என்பதைப் பற்றி ஒருபோதும் மறந்துவிடாதீர்கள்.",
@@ -2325,7 +2325,7 @@ export const messages = {
     pa: "ਸਟਾਕ ਲੋਡ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ...",
   },
   "Loading udhaar balances…": {
-    hi: "आधार शेष राशि को लोड किया जा रहा है...",
+    hi: "उधार की बकाया राशि लोड हो रही है…",
     hinglish: "Aadhaar shesh raashi ko lod kiyaa jaa rahaa hai...",
     mr: "आधार शिल्लक लोड होत आहे...",
     ta: "ஆதார் நிலுவைகளை ஏற்றுகிறது...",
@@ -2402,7 +2402,7 @@ export const messages = {
     pa: "ਉਤਪਾਦ ਸ਼੍ਰੇਣੀਆਂ ਦਾ ਪ੍ਰਬੰਧਨ ਕਰੋ",
   },
   "Margin": {
-    hi: "सीमा",
+    hi: "लाभ का मार्जिन",
     hinglish: "Simaa",
     mr: "मर्यादा",
     ta: "விளிம்பு",
@@ -2413,7 +2413,7 @@ export const messages = {
     pa: "ਹੱਦ",
   },
   "Margin {value1}%": {
-    hi: "सीमा {value1}%",
+    hi: "लाभ का मार्जिन {value1}%",
     hinglish: "Simaa {value1}%",
     mr: "मर्यादा {value1}%",
     ta: "விளிம்பு {value1}%",
@@ -2688,7 +2688,7 @@ export const messages = {
     pa: "ਕੋਈ ਮੇਲ ਖਾਣ ਵਾਲੇ ਉਤਪਾਦ ਨਹੀਂ ਹਨ।",
   },
   "No pending udhaar balances.": {
-    hi: "कोई बकाया आधार नहीं है।",
+    hi: "कोई उधार बकाया नहीं है।",
     hinglish: "Koi bakaayaa aadhaar nahin hai.",
     mr: "आधारची कोणतीही प्रलंबित शिल्लक नाही.",
     ta: "நிலுவையில் உள்ள ஆதார் நிலுவைகள் எதுவும் இல்லை.",
@@ -2732,7 +2732,7 @@ export const messages = {
     pa: "ਅਜੇ ਕੋਈ ਉਤਪਾਦ ਨਹੀਂ ਹੈ। ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਆਪਣੀ ਪਹਿਲੀ ਚੀਜ਼ ਸ਼ਾਮਲ ਕਰੋ।",
   },
   "No repayments recorded yet.": {
-    hi: "अभी तक कोई भुगतान दर्ज नहीं किया गया है।",
+    hi: "अभी तक उधार की कोई अदायगी दर्ज नहीं हुई है।",
     hinglish: "Abhi tak koi bhugtaan darj nahin kiyaa gayaa hai.",
     mr: "अद्याप परतफेडीची नोंद झालेली नाही.",
     ta: "திருப்பிச் செலுத்தும் தொகை இன்னும் பதிவு செய்யப்படவில்லை.",
@@ -2798,7 +2798,7 @@ export const messages = {
     pa: "ਸਿੰਕ ਨਹੀਂ ਕੀਤਾ ਗਿਆ",
   },
   "Not what you scanned? Rescan": {
-    hi: "आपने जो स्कैन किया वह नहीं? रीस्कैन करें",
+    hi: "स्कैन किया गया आइटम नहीं मिला? फिर से स्कैन करें",
     hinglish: "Aapane jo scan kiyaa vaha nahin? riskain karein",
     mr: "तुम्ही जे स्कॅन केले ते नाही? पुन्हा स्कॅन करा",
     ta: "நீங்கள் ஸ்கேன் செய்ததை அல்லவா? ரெஸ்கேன் செய்யுங்கள்",
@@ -2820,7 +2820,7 @@ export const messages = {
     pa: "ਸੂਚਨਾਵਾਂ",
   },
   "One udhaar invoice is waiting to sync and not included yet.": {
-    hi: "एक आधार चालान समन्वयित होने की प्रतीक्षा कर रहा है और अभी तक शामिल नहीं किया गया है।",
+    hi: "उधार का एक बिल अभी सिंक नहीं हुआ है, इसलिए उसे यहाँ नहीं गिना गया है।",
     hinglish: "Ek aadhaar caalaan samanvayit hone ki pratikshaa kar rahaa hai aur abhi tak shaamil nahin kiyaa gayaa hai.",
     mr: "एक आधार चलन समक्रमणाची वाट पाहत आहे आणि अद्याप समाविष्ट केलेले नाही.",
     ta: "ஒரு ஆதார் விலைப்பட்டியல் ஒத்திசைக்க காத்திருக்கிறது, இன்னும் சேர்க்கப்படவில்லை.",
@@ -2831,7 +2831,7 @@ export const messages = {
     pa: "ਇੱਕ ਆਧਾਰ ਚਲਾਨ ਸਮਕਾਲੀ ਹੋਣ ਦੀ ਉਡੀਕ ਕਰ ਰਿਹਾ ਹੈ ਅਤੇ ਅਜੇ ਸ਼ਾਮਲ ਨਹੀਂ ਕੀਤਾ ਗਿਆ ਹੈ।",
   },
   "Opening Stock": {
-    hi: "खुला स्टॉक",
+    hi: "शुरुआती स्टॉक",
     hinglish: "Opening stock",
     mr: "शेअर उघडणे",
     ta: "தொடக்க பங்கு",
@@ -2842,7 +2842,7 @@ export const messages = {
     pa: "ਸਟਾਕ ਖੁੱਲ੍ਹਣਾ",
   },
   "Opening Stock — {name}": {
-    hi: "खुला स्टॉक-{name}",
+    hi: "शुरुआती स्टॉक — {name}",
     hinglish: "Opening stock — {name}",
     mr: "खुला साठा-{name}",
     ta: "தொடக்கப் பங்கு-{name}",
@@ -2853,7 +2853,7 @@ export const messages = {
     pa: "ਸਟਾਕ ਖੋਲ੍ਹਣਾ-{name}",
   },
   "Orders": {
-    hi: "ऑर्डर दिए गए",
+    hi: "ऑर्डर",
     hinglish: "Orders",
     mr: "ऑर्डर देण्यात आल्या",
     ta: "ஆர்டர்கள் செய்யப்பட்டன",
@@ -2875,7 +2875,7 @@ export const messages = {
     pa: "ਹੋਰ",
   },
   "Outstanding invoices": {
-    hi: "उत्कृष्ट चालान",
+    hi: "बकाया बिल",
     hinglish: "Utkrisht caalaan",
     mr: "उत्कृष्ट पावत्या",
     ta: "சிறந்த விலைப்பட்டியல்கள்",
@@ -2886,7 +2886,7 @@ export const messages = {
     pa: "ਸ਼ਾਨਦਾਰ ਚਲਾਨ",
   },
   "Overdue": {
-    hi: "अतिदेय",
+    hi: "समय से बकाया",
     hinglish: "Atidey",
     mr: "मुदतवाढ",
     ta: "காலதாமதம்",
@@ -3271,7 +3271,7 @@ export const messages = {
     pa: "ਤੇਜ਼ ਬਿੱਲ",
   },
   "Quick fill": {
-    hi: "त्वरित प्रविष्टि",
+    hi: "झटपट भरें",
     hinglish: "Quick fill",
     mr: "जलद प्रवेश",
     ta: "விரைவான நுழைவு",
@@ -3370,7 +3370,7 @@ export const messages = {
     pa: "ਸਟਾਕ ਤਬਦੀਲੀਆਂ ਨੂੰ ਬਚਾਉਣ ਲਈ ਮੁਡ਼ ਕੁਨੈਕਟ ਕਰੋ।",
   },
   "Reconnect to view current udhaar balances.": {
-    hi: "वर्तमान आधार शेष राशि देखने के लिए फिर से जुड़ें।",
+    hi: "उधार की मौजूदा बकाया राशि देखने के लिए इंटरनेट से फिर जुड़ें।",
     hinglish: "Vartamaan aadhaar shesh raashi dekhane ke lie phir se juren.",
     mr: "सध्याची आधार शिल्लक पाहण्यासाठी पुन्हा जोडणी करा.",
     ta: "தற்போதைய ஆதார் நிலுவைகளைக் காண மீண்டும் இணைக்கவும்.",
@@ -3392,7 +3392,7 @@ export const messages = {
     pa: "ਇਸ ਬਕਾਏ ਨੂੰ ਦੇਖਣ ਲਈ ਮੁਡ਼ ਕੁਨੈਕਟ ਕਰੋ ਜਾਂ ਮੁਡ਼ ਅਦਾਇਗੀ ਦਰਜ ਕਰੋ।",
   },
   "Record repayment": {
-    hi: "ऋण पुनर्भुगतान दर्ज करें",
+    hi: "उधार की अदायगी दर्ज करें",
     hinglish: "Rin punarbhugataan darj karein",
     mr: "कर्जाची परतफेड नोंदवा",
     ta: "கடன் திருப்பிச் செலுத்துதலை பதிவு செய்யுங்கள்",
@@ -3403,7 +3403,7 @@ export const messages = {
     pa: "ਕ੍ਰੈਡਿਟ ਅਦਾਇਗੀ ਦਰਜ ਕਰੋ",
   },
   "Recorded {amount} repayment.": {
-    hi: "अभिलिखित {amount} पुनर्भुगतान।",
+    hi: "उधार की {amount} अदायगी दर्ज हो गई।",
     hinglish: "Abhilikhit {amount} punarbhugataan.",
     mr: "नोंद केलेली {amount} परतफेड.",
     ta: "பதிவு செய்யப்பட்ட {amount} திருப்பிச் செலுத்துதல்.",
@@ -3623,7 +3623,7 @@ export const messages = {
     pa: "ਵਿਕਰੀ ਰਿਪੋਰਟਾਂ",
   },
   "Sales breakdown": {
-    hi: "बिक्री में गिरावट",
+    hi: "बिक्री का ब्यौरा",
     hinglish: "Bikri mein giraavat",
     mr: "विक्रीचा तुटवडा",
     ta: "விற்பனை முறிவு",
@@ -3711,7 +3711,7 @@ export const messages = {
     pa: "ਉਤਪਾਦ ਫੋਟੋ ਸੰਭਾਲੋ",
   },
   "Save shop GST details": {
-    hi: "दुकान का विवरण GST सहेजें",
+    hi: "दुकान का GST विवरण सहेजें",
     hinglish: "Dukaan kaa vivaran GST sahejen",
     mr: "दुकानाचा GST तपशील जतन करा",
     ta: "கடை GST விவரங்களை சேமிக்கவும்",
@@ -4019,7 +4019,7 @@ export const messages = {
     pa: "ਵਿਕਰੀ ਕੀਮਤ (₹)",
   },
   "Send invoices in one tap.": {
-    hi: "एक टैप में चालान भेजें।",
+    hi: "एक टैप में बिल भेजें।",
     hinglish: "Ek taip mein caalaan bhejen.",
     mr: "एका टॅपमध्ये पावत्या पाठवा.",
     ta: "ஒரே தட்டுதலில் விலைப்பட்டியல்களை அனுப்பவும்.",
@@ -4096,7 +4096,7 @@ export const messages = {
     pa: "ਸੈਟਿੰਗਾਂ",
   },
   "Settled": {
-    hi: "सुलझा लिया।",
+    hi: "कोई बकाया नहीं",
     hinglish: "Sulajhaa liyaa.",
     mr: "स्थायिक झाले",
     ta: "செட்டில் ஆகிவிட்டது.",
@@ -4107,7 +4107,7 @@ export const messages = {
     pa: "ਸੈਟਲ ਕੀਤਾ ਗਿਆ",
   },
   "Settled customers": {
-    hi: "तय किए गए ग्राहक",
+    hi: "बिना बकाया वाले ग्राहक",
     hinglish: "Tay kie gae customer",
     mr: "स्थिरावलेले ग्राहक",
     ta: "சரிசெய்யப்பட்ட வாடிக்கையாளர்கள்",
@@ -4162,7 +4162,7 @@ export const messages = {
     pa: "ਸ਼ਰਟ",
   },
   "Shop GST details": {
-    hi: "खरीदारी करें GST विवरण",
+    hi: "दुकान का GST विवरण",
     hinglish: "Kharidaari karein GST vivaran",
     mr: "GST तपशील खरेदी करा",
     ta: "GST விவரங்களை வாங்கவும்",
@@ -4173,7 +4173,7 @@ export const messages = {
     pa: "GST ਵੇਰਵਿਆਂ ਦੀ ਖਰੀਦਦਾਰੀ ਕਰੋ",
   },
   "Shop GST details saved.": {
-    hi: "सहेजे गए GST विवरणों को खरीदें।",
+    hi: "दुकान का GST विवरण सहेज दिया गया।",
     hinglish: "Saheje gae GST vivaranon ko khariden.",
     mr: "GST तपशील जतन करून खरेदी करा.",
     ta: "ஷாப்பிங் GST விவரங்கள் சேமிக்கப்படுகின்றன.",
@@ -4371,7 +4371,7 @@ export const messages = {
     pa: "ਸਟਾਕ",
   },
   "Stock Value": {
-    hi: "स्टॉक मूल्य",
+    hi: "स्टॉक की कीमत",
     hinglish: "Staok muly",
     mr: "समभागाचे मूल्य",
     ta: "பங்கு மதிப்பு",
@@ -4404,7 +4404,7 @@ export const messages = {
     pa: "ਸਟਾਕ ਨੂੰ ਟੁਕਡ਼ਿਆਂ ਵਿੱਚ ਗਿਣਿਆ ਜਾਂਦਾ ਹੈ। ਹਰ ਦਰਜਨ 12 ਟੁਕਡ਼ਿਆਂ ਨੂੰ ਜੋਡ਼ਦਾ ਹੈ।",
   },
   "Stock on hand": {
-    hi: "हाथ में स्टॉक",
+    hi: "उपलब्ध स्टॉक",
     hinglish: "Haath mein staok",
     mr: "हातात साठा",
     ta: "கையில் கையிருப்பு",
@@ -4514,7 +4514,7 @@ export const messages = {
     pa: "ਫੋਟੋ ਲਓ",
   },
   "Take or choose a photo of your supplier bill. BillMint reads it on this device; the photo is not uploaded.": {
-    hi: "अपने आपूर्तिकर्ता बिल की तस्वीर लें या चुनें। BillMint इसे इस उपकरण पर पढ़ता है; तस्वीर अपलोड नहीं की गई है।",
+    hi: "सप्लायर के बिल की फ़ोटो लें या चुनें। BillMint उसे इसी डिवाइस पर पढ़ता है; फ़ोटो अपलोड नहीं होती।",
     hinglish: "Apne aapurtikartaa bill ki tasvir len yaa chunein. BillMint ise isa upakaran par parhataa hai; tasvir apalod nahin ki gai hai.",
     mr: "तुमच्या पुरवठादाराच्या बिलाचा फोटो घ्या किंवा निवडा. BillMint ते या उपकरणावर वाचते; फोटो अपलोड केलेला नाही.",
     ta: "உங்கள் சப்ளையர் கட்டணத்தின் புகைப்படத்தை எடுத்துக் கொள்ளுங்கள் அல்லது தேர்வு செய்யுங்கள். BillMint அதை இந்த சாதனத்தில் படியுங்கள்; புகைப்படம் பதிவேற்றப்படவில்லை.",
@@ -4547,7 +4547,7 @@ export const messages = {
     pa: "ਉਤਪਾਦ ਦੀ ਫੋਟੋ ਲਓ",
   },
   "The invoice total must be greater than zero for udhaar.": {
-    hi: "आधार के लिए कुल चालान शून्य से अधिक होना चाहिए।",
+    hi: "उधार का बिल बनाने के लिए बिल की कुल राशि शून्य से ज़्यादा होनी चाहिए।",
     hinglish: "Aadhaar ke lie kul caalaan shuny se adhik honaa caahie.",
     mr: "आधारसाठी एकूण चलन शून्यापेक्षा जास्त असणे आवश्यक आहे.",
     ta: "ஆதார் அட்டையின் மொத்த விலைப்பட்டியல் பூஜ்ஜியத்தை விட அதிகமாக இருக்க வேண்டும்.",
@@ -4558,7 +4558,7 @@ export const messages = {
     pa: "ਆਧਾਰ ਲਈ ਚਲਾਨ ਕੁੱਲ ਜ਼ੀਰੋ ਤੋਂ ਵੱਧ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
   },
   "The shop state comes from the GSTIN. Leave blank if not GST registered.": {
-    hi: "दुकान की स्थिति GSTIN से आती है। यदि GST पंजीकृत नहीं है तो खाली छोड़ दें।",
+    hi: "दुकान का राज्य GSTIN से तय होता है। अगर दुकान GST के लिए पंजीकृत नहीं है, तो इसे खाली छोड़ दें।",
     hinglish: "Dukaan ki sthiti GSTIN se aati hai. yadi GST panjikrit nahin hai to khaali chor den.",
     mr: "दुकानाची स्थिती GSTIN पासून येते. GST नोंदणीकृत नसल्यास रिकामे ठेवा.",
     ta: "கடை நிலை GSTIN இலிருந்து வருகிறது. GST பதிவுசெய்யப்படவில்லை என்றால் காலியாக விடுங்கள்.",
@@ -4646,7 +4646,7 @@ export const messages = {
     pa: "ਕੁੱਲ ਵਿਕਰੀ ਜਿਸ ਵਿੱਚ GST ਸ਼ਾਮਲ ਹੈ",
   },
   "Track every piece.": {
-    hi: "हर टुकड़े को ट्रैक करें।",
+    hi: "हर आइटम का हिसाब रखें।",
     hinglish: "Har tukare ko traik karein.",
     mr: "प्रत्येक तुकड्याचा मागोवा घ्या.",
     ta: "ஒவ்வொரு பகுதியையும் கண்காணிக்கவும்.",
@@ -4734,7 +4734,7 @@ export const messages = {
     pa: "UPI ID ਸੰਭਾਲੀ ਗਈ ਹੈ।",
   },
   "UPI payment QR code for invoice {invoiceNumber}": {
-    hi: "बिल के लिए UPI भुगतान QR कोड {invoiceNumber}",
+    hi: "बिल {invoiceNumber} के UPI भुगतान का QR कोड",
     hinglish: "Bill ke lie UPI bhugtaan QR kod {invoiceNumber}",
     mr: "UPI भरणा QR चलन {invoiceNumber} साठी कोड",
     ta: "விலைப்பட்டியலுக்கான UPI பணம் செலுத்துதல் QR குறியீடு {invoiceNumber}",
@@ -4767,7 +4767,7 @@ export const messages = {
     pa: "ਉਧਾਰ",
   },
   "Udhaar balance due": {
-    hi: "उधार बकाया",
+    hi: "उधार की बकाया राशि",
     hinglish: "Udhaar bakaayaa",
     mr: "उधार शिल्लक देय",
     ta: "உதார் நிலுவைத் தொகை செலுத்த வேண்டும்",
@@ -4888,7 +4888,7 @@ export const messages = {
     pa: "ਇਸ ਫੋਟੋ ਦੀ ਵਰਤੋਂ ਕਰੋ",
   },
   "Variants": {
-    hi: "वैरिएंट",
+    hi: "प्रकार",
     hinglish: "Vairient",
     mr: "प्रकार",
     ta: "மாறுபாடுகள்",
@@ -5020,7 +5020,7 @@ export const messages = {
     pa: "ਤੁਹਾਡਾ ਕਾਰਟ ਖਾਲੀ ਹੈ।",
   },
   "Your store, simplified.": {
-    hi: "आपकी दुकान, सरल।",
+    hi: "दुकान चलाना अब आसान।",
     hinglish: "Aapaki dukaan, saral.",
     mr: "तुमचे दुकान, सोपे.",
     ta: "உங்கள் கடை, எளிமைப்படுத்தப்பட்டது.",
@@ -5207,7 +5207,7 @@ export const messages = {
     pa: "{count} ਬਿੱਲ ਸਿੰਕ ਨਹੀਂ ਕੀਤੇ ਗਏ",
   },
   "{count} udhaar invoices are waiting to sync and not included yet.": {
-    hi: "{count} आधार चालान समन्वयित होने की प्रतीक्षा कर रहे हैं और अभी तक शामिल नहीं किए गए हैं।",
+    hi: "उधार के {count} बिल अभी सिंक नहीं हुए हैं, इसलिए उन्हें यहाँ नहीं गिना गया है।",
     hinglish: "{count} aadhaar caalaan samanvayit hone ki pratikshaa kar rahe hain aur abhi tak shaamil nahin kie gae hain.",
     mr: "{count} आधार पावत्या समन्वयित होण्याची वाट पाहत आहेत आणि अद्याप समाविष्ट केलेली नाहीत.",
     ta: "{count} ஆதார் விலைப்பட்டியல்கள் ஒத்திசைக்க காத்திருக்கின்றன, இன்னும் சேர்க்கப்படவில்லை.",
