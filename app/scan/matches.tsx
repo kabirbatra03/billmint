@@ -8,12 +8,12 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Search } from '@/components/ui/icons';
 import { formatCurrency, calculateMargin } from '@/constants/catalog';
-import { catalogSummary } from '@/lib/catalog';
+import { catalogSummary, stockCategoryLabel } from '@/lib/catalog';
 import { barcodeMatches } from '@/lib/barcode';
 import { useProducts } from '@/lib/merchant-data';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
-const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'];
+const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'] as const;
 
 export default function MatchesScreen() {
   const { t } = useLanguage();
@@ -85,7 +85,7 @@ export default function MatchesScreen() {
                     }`}
                   >
                     <Text className={`text-sm font-medium ${active ? 'text-primary-foreground' : 'text-foreground'}`}>
-                      {filter}
+                      {t(filter)}
                     </Text>
                   </Pressable>
                 );
@@ -134,7 +134,7 @@ export default function MatchesScreen() {
                   </Text>
 
                   <View className="flex-row items-center gap-2 mt-1">
-                    <Badge variant="secondary">{product.category}</Badge>
+                    <Badge variant="secondary">{stockCategoryLabel(product.category, t)}</Badge>
                     <Text className="text-xs text-muted-foreground">{t('Margin {value1}%', { value1: calculateMargin(product.costPrice, product.sellingPrice) })}</Text>
                   </View>
 

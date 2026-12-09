@@ -5074,6 +5074,17 @@ export const messages = {
     kn: "ಉದಾ. KURTI-001",
     pa: "ਜਿਵੇਂ KURTI-001",
   },
+  "e.g. S, M, L": {
+    hi: "जैसे S, M, L",
+    hinglish: "Jaise S, M, L",
+    mr: "उदा. S, M, L",
+    ta: "எ.கா. S, M, L",
+    te: "ఉదా. S, M, L",
+    gu: "દા.ત. S, M, L",
+    bn: "যেমন S, M, L",
+    kn: "ಉದಾ. S, M, L",
+    pa: "ਜਿਵੇਂ S, M, L",
+  },
   "e.g. Tailoring": {
     hi: "जैसे सिलाई",
     hinglish: "Jaise silaai",

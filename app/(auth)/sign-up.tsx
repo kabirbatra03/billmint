@@ -17,11 +17,11 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 function PasswordInput({
   value,
   onChangeText,
-  placeholder = 'Password',
+  placeholder,
 }: {
   value: string;
   onChangeText: (text: string) => void;
-  placeholder?: string;
+  placeholder: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (

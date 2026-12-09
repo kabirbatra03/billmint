@@ -17,11 +17,11 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 function PasswordInput({
   value,
   onChangeText,
-  placeholder = 'Password',
+  placeholder,
 }: {
   value: string;
   onChangeText: (text: string) => void;
-  placeholder?: string;
+  placeholder: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -107,7 +107,7 @@ export default function SignInScreen() {
               leftIcon={<User size={20} color="#64748b" />}
             />
             <View className="gap-2">
-              <PasswordInput value={password} onChangeText={setPassword} />
+              <PasswordInput value={password} onChangeText={setPassword} placeholder={t('Password')} />
               <Pressable
                 onPress={() => alert(t('Forgot password flow coming soon.'))}
                 className="self-end"

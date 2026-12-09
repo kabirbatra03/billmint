@@ -309,7 +309,7 @@ export default function SettingsScreen() {
           <SettingsRow
             icon={Settings}
             title={t('App Theme')}
-            subtitle="Mint Fresh"
+            subtitle={t('Mint Fresh')}
             isLast
             right={
               <View className="flex-row items-center gap-2">

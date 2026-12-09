@@ -461,7 +461,7 @@ export default function AddItemScreen() {
                   <Input
                     label={t('Variants')}
                     accessibilityLabel={t('Variants')}
-                    placeholder="e.g. S, M, L"
+                    placeholder={t('e.g. S, M, L')}
                     value={variantDraft.names}
                     onChangeText={updateVariantNames}
                   />

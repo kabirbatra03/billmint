@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { api } from '@/lib/api';
 import { useBillingSession } from '@/lib/billing-session';
-import { catalogSummary, variantStock } from '@/lib/catalog';
+import { catalogSummary, stockCategoryLabel, variantStock } from '@/lib/catalog';
 import { refreshBillingResource, useBillingSnapshot } from '@/lib/offline-billing';
 import { soldQuantities } from '@/lib/offline-billing-model';
 import { useProduct, type CatalogProduct } from '@/lib/merchant-data';
@@ -81,7 +81,7 @@ function EditItemForm({ product }: { product: ReturnType<typeof catalogSummary> 
   return (
     <View className="flex-1">
       <ScrollView className="flex-1" contentContainerClassName="p-4 pb-28 gap-5">
-        <Text className="text-muted-foreground text-sm">{product.sku} · {product.category}</Text>
+        <Text className="text-muted-foreground text-sm">{product.sku} · {stockCategoryLabel(product.category, t)}</Text>
         <Input label={t('Product Name')} accessibilityLabel={t('Product Name')} value={name} onChangeText={setName} />
         <View className="flex-row gap-3">
           <Input

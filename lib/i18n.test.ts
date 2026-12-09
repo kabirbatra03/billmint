@@ -71,6 +71,15 @@ test('Hinglish copy uses Latin letters without transliteration markers', () => {
   }
 });
 
+test('password, size example, and theme labels are localized without changing size codes', () => {
+  for (const { code } of languages.slice(1)) {
+    assert.notEqual(translate(code, 'Password'), 'Password', code);
+    assert.match(translate(code, 'e.g. S, M, L'), /S, M, L$/, code);
+    assert.notEqual(translate(code, 'e.g. S, M, L'), 'e.g. S, M, L', code);
+    if (code !== 'hinglish') assert.notEqual(translate(code, 'Mint Fresh'), 'Mint Fresh', code);
+  }
+});
+
 test('translation leaves amounts and invoice IDs unchanged and dates use Latin digits', () => {
   const amount = '₹1,24,567.89';
   const invoiceNumber = 'INV-0012';
