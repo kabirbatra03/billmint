@@ -46,7 +46,7 @@ const taxColumns = (tax: Tax) => [
 ];
 
 function csv(rows: string[][]) {
-  return rows.map((row) => row.map((cell) => {
+  return '\uFEFF' + rows.map((row) => row.map((cell) => {
     const safe = /^\s*[=+\-@＝＋－＠]|^[\t\r\n]/u.test(cell) ? `'${cell}` : cell;
     return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
   }).join(',')).join('\r\n') + '\r\n';

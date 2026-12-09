@@ -51,6 +51,20 @@ test('ZIP contains CSVs reconciling mixed rates, discounts, odd paise and saved 
     '2024-02-01,2024-02-29,0,0.00,0.00,0.00,0.00,0.00,0.00,0.00');
 });
 
+test('each GST CSV starts with a UTF-8 BOM and preserves non-ASCII customer names', () => {
+  const { bytes } = buildGstExport([{
+    invoiceNumber: 'INV-0001', issueDate: '2024-02-01T00:00:00.000Z',
+    shopGstin: null, shopStateCode: null, placeOfSupply: null, subtotal: 0, taxAmount: 0, total: 0,
+    customer: { name: 'किरण शाह', phone: null, email: null, gstin: null },
+    items: [],
+  }], gstExportRange(new URLSearchParams('month=2024-02'))!);
+  const files = unzipSync(bytes);
+  for (const name of ['invoices.csv', 'hsn-rates.csv', 'gst-summary.csv']) {
+    assert.deepEqual([...files[name].subarray(0, 3)], [0xef, 0xbb, 0xbf], name);
+  }
+  assert.match(strFromU8(files['invoices.csv']), /INV-0001,2024-02-01,किरण शाह,/);
+});
+
 test('authenticated GST export isolates merchants and customers, and excludes cancelled/out-of-range invoices', async () => {
   process.env.DATABASE_URL = ':memory:';
   process.env.BETTER_AUTH_URL = 'http://localhost:8081';
