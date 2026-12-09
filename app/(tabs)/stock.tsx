@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Search, Plus, Warning, ChevronRight } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { calculateMargin, categories, formatCurrency, type Category } from '@/constants/catalog';
-import { catalogSummary, variantStock } from '@/lib/catalog';
+import { catalogSummary, matchesStockSearch, stockCategoryLabel, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
@@ -68,15 +68,9 @@ export default function StockScreen() {
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
       const matchesCategory = activeCategory === 'All' || product.category === activeCategory;
-      const query = search.trim().toLowerCase();
-      const matchesSearch =
-        !query ||
-        product.name.toLowerCase().includes(query) ||
-        product.sku.toLowerCase().includes(query) ||
-        product.category.toLowerCase().includes(query);
-      return matchesCategory && matchesSearch;
+      return matchesCategory && matchesStockSearch(product, search, t);
     });
-  }, [products, search, activeCategory]);
+  }, [products, search, activeCategory, t]);
 
   const totalSkus = products.length;
   const stockValue = products.reduce(
@@ -157,8 +151,7 @@ export default function StockScreen() {
           )}
           {filteredProducts.map((product) => {
             const margin = calculateMargin(product.costPrice, product.sellingPrice);
-            const category = categories.find((option) => option === product.category);
-            const categoryLabel = category ? t(category) : product.category;
+            const categoryLabel = stockCategoryLabel(product.category, t);
             return (
               <Pressable
                 key={product.id}
