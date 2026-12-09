@@ -50,6 +50,27 @@ test('Hindi uses shop as a noun and tells merchants to track what sells', () => 
   assert.match(translate('hi', 'Know your stock levels, get low-stock alerts, and never lose sight of what is selling.'), /जानें कि कौन-से सामान बिक रहे हैं/);
 });
 
+test('shop GST and stock onboarding copy is localized in every non-English locale', () => {
+  for (const key of [
+    'Shop GST details',
+    'Shop GST details saved.',
+    'Know your stock levels, get low-stock alerts, and never lose sight of what is selling.',
+  ] as const) {
+    assert.equal(translate('en', key), key);
+    for (const { code } of languages.slice(1)) {
+      assert.notEqual(translate(code, key), key, code);
+    }
+  }
+  assert.equal(translate('hinglish', 'Shop GST details'), 'Dukaan ki GST jaankari');
+  assert.match(translate('mr', 'Know your stock levels, get low-stock alerts, and never lose sight of what is selling.'), /^तुमच्या साठ्यावर/);
+});
+
+test('Hinglish copy uses Latin letters without transliteration markers', () => {
+  for (const [key, { hinglish }] of Object.entries(messages)) {
+    assert.doesNotMatch(hinglish, /(?![A-Za-z])\p{L}|~/u, key);
+  }
+});
+
 test('translation leaves amounts and invoice IDs unchanged and dates use Latin digits', () => {
   const amount = '₹1,24,567.89';
   const invoiceNumber = 'INV-0012';
