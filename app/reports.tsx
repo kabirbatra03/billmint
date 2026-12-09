@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { GstExportCard } from '@/components/GstExportCard';
 import { Card } from '@/components/ui/Card';
 import { Header } from '@/components/ui/Header';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
@@ -109,7 +110,7 @@ export default function ReportsScreen() {
   }));
   const { period, date } = selection;
   const currentPeriod = salesPeriodKey(period);
-  const { online } = useBillingSession();
+  const { owner, online } = useBillingSession();
   const { data, error, loading, refresh } = useSalesReport(period, date);
   const offlineMessage = salesReportOfflineMessage(online, data);
 
@@ -160,6 +161,7 @@ export default function ReportsScreen() {
             </Pressable>
           )}
         </Card>
+        <GstExportCard key={owner} reportDate={date} />
         {offlineMessage && (
           <Card className="items-center gap-2">
             <Text accessibilityLiveRegion="polite" className="font-bold text-foreground">You're offline</Text>
