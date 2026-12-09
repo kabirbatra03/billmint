@@ -39,6 +39,11 @@ test('core screen labels use the selected script and Hinglish uses Latin', () =>
   }
 });
 
+test('Tamil distinguishes signing out from signing in', () => {
+  assert.equal(translate('ta', 'Sign Out'), 'வெளியேறவும்');
+  assert.notEqual(translate('ta', 'Sign Out'), translate('ta', 'Sign In'));
+});
+
 test('translation leaves amounts and invoice IDs unchanged and dates use Latin digits', () => {
   const amount = '₹1,24,567.89';
   const invoiceNumber = 'INV-0012';
