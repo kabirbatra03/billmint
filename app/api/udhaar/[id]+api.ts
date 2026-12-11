@@ -79,13 +79,17 @@ export async function POST(request: Request, { id }: { id: string }) {
       if (amount > balanceDue) return apiError('Repayment exceeds the current udhaar balance.', 409);
 
       const now = new Date();
-      const statements: Statement[] = [];
+      // Oldest-first allocation is only right if no invoice was added, paid or changed since the read.
+      const statements: Statement[] = [guard(db, sql`(select count(*) from ${invoices}
+        where ${outstandingScope(user.id, id)}) = ${outstanding.length}`)];
+      for (const invoice of outstanding) {
+        statements.push(guard(db, sql`(select ${invoices.balanceDue} from ${invoices}
+          where ${invoices.id} = ${invoice.id}) = ${invoice.balanceDue}`));
+      }
       let remaining = amount;
       for (const invoice of outstanding) {
         if (remaining <= 0) break;
         const applied = Math.min(invoice.balanceDue, remaining);
-        statements.push(guard(db, sql`(select ${invoices.balanceDue} from ${invoices}
-          where ${invoices.id} = ${invoice.id}) = ${invoice.balanceDue}`));
         statements.push(db.update(invoices).set({
           paidAmount: roundMoney(invoice.paidAmount + applied),
           balanceDue: roundMoney(invoice.balanceDue - applied),
