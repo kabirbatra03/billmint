@@ -15,17 +15,18 @@ export async function POST(request: Request) {
       return apiError('Invalid pending invoice identifiers.');
     }
 
-    const snapshot = db.transaction((tx) => ({
-      products: tx.query.products.findMany({
+    const [productRows, confirmedInvoices] = await db.batch([
+      db.query.products.findMany({
         where: eq(products.ownerId, user.id),
         with: { variants: true },
-      }).sync(),
-      confirmedInvoices: tx.query.invoices.findMany({
+      }),
+      db.query.invoices.findMany({
         where: and(eq(invoices.ownerId, user.id),
           sql`${invoices.id} in (select value from json_each(${JSON.stringify(pendingIds)}))`),
         with: { customer: true, items: true },
-      }).sync(),
-    }));
+      }),
+    ]);
+    const snapshot = { products: productRows, confirmedInvoices };
     return Response.json(snapshot);
   } catch (error) {
     return serverError(error);

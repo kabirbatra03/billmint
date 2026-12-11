@@ -52,7 +52,8 @@ CREATE TABLE `verification` (
 --> statement-breakpoint
 CREATE INDEX `verification_identifier_idx` ON `verification` (`identifier`);--> statement-breakpoint
 -- The migrator runs inside a transaction, so dropping invoices can cascade to its items.
-CREATE TEMP TABLE `_merchant_billing_items` AS SELECT * FROM `invoice_items`;--> statement-breakpoint
+-- A regular (not TEMP) table keeps this runnable on Cloudflare D1.
+CREATE TABLE `_merchant_billing_items` AS SELECT * FROM `invoice_items`;--> statement-breakpoint
 CREATE TABLE `__new_invoices` (
 	`id` text PRIMARY KEY NOT NULL,
 	`owner_id` text NOT NULL,

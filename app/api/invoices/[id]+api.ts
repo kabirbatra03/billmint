@@ -41,17 +41,15 @@ export async function PATCH(request: Request, { id }: { id: string }) {
     if (user instanceof Response) return user;
 
     const ownedInvoice = and(eq(invoices.ownerId, user.id), eq(invoices.id, id));
-    return db.transaction((tx) => {
-      const invoice = tx.update(invoices)
-        .set({ status: 'sent', updatedAt: new Date() })
-        .where(and(ownedInvoice, eq(invoices.status, 'unsent')))
-        .returning({ status: invoices.status }).get()
-        ?? tx.select({ status: invoices.status }).from(invoices).where(ownedInvoice).get();
-      if (!invoice) return apiError('Invoice not found.', 404);
-      if (invoice.status !== 'sent') return apiError('Only unsent invoices can be marked as sent.', 409);
+    const invoice = await db.update(invoices)
+      .set({ status: 'sent', updatedAt: new Date() })
+      .where(and(ownedInvoice, eq(invoices.status, 'unsent')))
+      .returning({ status: invoices.status }).get()
+      ?? await db.select({ status: invoices.status }).from(invoices).where(ownedInvoice).get();
+    if (!invoice) return apiError('Invoice not found.', 404);
+    if (invoice.status !== 'sent') return apiError('Only unsent invoices can be marked as sent.', 409);
 
-      return Response.json(invoice);
-    }, { behavior: 'immediate' });
+    return Response.json(invoice);
   } catch (error) {
     return serverError(error);
   }

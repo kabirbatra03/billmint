@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const balanceDue = sql<number>`round(coalesce(sum(${invoices.balanceDue}), 0), 2)`;
     const repaid = db.select({ id: udhaarRepayments.id }).from(udhaarRepayments)
       .where(and(eq(udhaarRepayments.ownerId, user.id), eq(udhaarRepayments.customerId, customers.id)));
-    const rows = db.select({ id: customers.id, name: customers.name, phone: customers.phone, balanceDue })
+    const rows = await db.select({ id: customers.id, name: customers.name, phone: customers.phone, balanceDue })
       .from(customers)
       .leftJoin(invoices, and(eq(invoices.customerId, customers.id),
         eq(invoices.ownerId, customers.ownerId), sql`${invoices.balanceDue} > 0`))

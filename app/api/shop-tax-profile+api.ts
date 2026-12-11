@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const profile = db.select({ gstin: shopTaxProfiles.gstin, stateCode: shopTaxProfiles.stateCode })
+    const profile = await db.select({ gstin: shopTaxProfiles.gstin, stateCode: shopTaxProfiles.stateCode })
       .from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
     return Response.json({ profile: profile ?? null });
   } catch (error) {
@@ -28,7 +28,7 @@ export async function PUT(request: Request) {
 
     const gstin = input.trim().toUpperCase();
     if (!gstin) {
-      db.delete(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).run();
+      await db.delete(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).run();
       return Response.json({ profile: null });
     }
 
@@ -36,7 +36,7 @@ export async function PUT(request: Request) {
     if (!stateCode) return apiError('Enter a valid 15-character GSTIN with a recognised state code.');
 
     const profile = { gstin, stateCode };
-    db.insert(shopTaxProfiles).values({ ownerId: user.id, ...profile })
+    await db.insert(shopTaxProfiles).values({ ownerId: user.id, ...profile })
       .onConflictDoUpdate({ target: shopTaxProfiles.ownerId, set: profile }).run();
     return Response.json({ profile });
   } catch (error) {

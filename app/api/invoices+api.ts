@@ -1,4 +1,5 @@
 import { db } from '@/db/client';
+import { chunk, insertRows, MAX_BOUND_PARAMETERS, retryOnConflict, runBatch, type Statement, variantUnchanged } from '@/db/database';
 import { customers, invoiceItems, invoices, products, productVariants, shopTaxProfiles, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { gstinStateCode, gstStateName } from '@/lib/gst';
@@ -6,7 +7,7 @@ import { isLocalInvoiceId, nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { requireUser } from '@/lib/session-server';
 import { checkoutPayment } from '@/lib/udhaar';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 type CheckoutItem = { quantity: number } & (
   | { productId: string; productVariantId: string; unitPrice?: number; taxRate?: number }
@@ -70,25 +71,36 @@ export async function POST(request: Request) {
       return apiError('Select a valid place of supply.');
     }
 
-    return db.transaction((tx) => {
+    return retryOnConflict(async () => {
       const invoiceId = clientId ?? nanoid();
-      const ownedInvoice = () => tx.query.invoices.findFirst({
+      const ownedInvoice = () => db.query.invoices.findFirst({
         where: and(eq(invoices.id, invoiceId), eq(invoices.ownerId, user.id)),
         with: { customer: true, items: true },
-      }).sync();
+      });
       if (clientId) {
-        const existing = ownedInvoice();
+        const existing = await ownedInvoice();
         if (existing) return Response.json({ id: existing.id, invoiceNumber: existing.invoiceNumber, invoice: existing });
       }
-      if (customerId !== null && !tx.query.customers.findFirst({
+      if (customerId !== null && !await db.query.customers.findFirst({
         where: and(eq(customers.id, customerId), eq(customers.ownerId, user.id)),
-      }).sync()) {
+      })) {
         return apiError('Customer not found.', 404);
+      }
+
+      const variantIds = [...new Set(items.flatMap((item) => item.productId === undefined ? [] : [item.productVariantId]))];
+      const rows = new Map<string, { product: typeof products.$inferSelect; variant: typeof productVariants.$inferSelect }>();
+      for (const ids of chunk(variantIds, MAX_BOUND_PARAMETERS - 1)) {
+        const found = await db.select({ product: products, variant: productVariants })
+          .from(productVariants)
+          .innerJoin(products, eq(products.id, productVariants.productId))
+          .where(and(inArray(productVariants.id, ids), eq(products.ownerId, user.id))).all();
+        for (const row of found) rows.set(row.variant.id, row);
       }
 
       const now = new Date();
       const changes = new Map<string, {
         metadata: Record<string, unknown>;
+        original: Record<string, unknown> | null;
         available: number;
         sold: number;
       }>();
@@ -107,19 +119,13 @@ export async function POST(request: Request) {
           });
           continue;
         }
-        const row = tx.select({ product: products, variant: productVariants })
-          .from(productVariants)
-          .innerJoin(products, eq(products.id, productVariants.productId))
-          .where(and(
-            eq(productVariants.id, item.productVariantId),
-            eq(products.id, item.productId),
-            eq(products.ownerId, user.id),
-          )).get();
-        if (!row) return apiError('Product variant not found.', 404);
+        const row = rows.get(item.productVariantId);
+        if (!row || row.product.id !== item.productId) return apiError('Product variant not found.', 404);
 
         const metadata = row.variant.metadata ?? {};
         const change = changes.get(row.variant.id) ?? {
           metadata,
+          original: row.variant.metadata,
           available: isNonNegativeNumber(metadata.stockQty) ? metadata.stockQty : 0,
           sold: 0,
         };
@@ -154,15 +160,19 @@ export async function POST(request: Request) {
       const payment = checkoutPayment(total, paidAmount, customerId !== null);
       if ('error' in payment) return apiError(payment.error);
 
-      const sequence = tx.select({
+      const sequence = (await db.select({
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
-      }).from(invoices).where(eq(invoices.ownerId, user.id)).get()?.last ?? 0;
+      }).from(invoices).where(eq(invoices.ownerId, user.id)).get())?.last ?? 0;
       const invoiceNumber = `INV-${String(sequence + 1).padStart(4, '0')}`;
-      const shop = savedShop ?? tx.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
+      const shop = savedShop ?? await db.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
       const supply = typeof placeOfSupply === 'string' ? placeOfSupply
         : savedShop && placeOfSupply === null ? null : shop?.stateCode ?? null;
 
-      tx.insert(invoices).values({
+      const statements: Statement[] = [];
+      for (const [variantId, { original }] of changes) {
+        statements.push(variantUnchanged(db, variantId, original));
+      }
+      statements.push(db.insert(invoices).values({
         id: invoiceId,
         ownerId: user.id,
         customerId,
@@ -179,27 +189,28 @@ export async function POST(request: Request) {
         total,
         ...payment,
         metadata: { discountPercent, discountAmount, paidAtCheckout: payment.paidAmount },
-      }).run();
-      tx.insert(invoiceItems).values(lineItems.map(({ taxRate, ...line }) => ({
+      }));
+      statements.push(...insertRows(db, invoiceItems, lineItems.map(({ taxRate, ...line }) => ({
         ...line,
         metadata: { ...line.metadata, taxRate },
-      }))).run();
+      }))));
       for (const [variantId, { metadata, available, sold }] of changes) {
-        tx.update(productVariants)
+        statements.push(db.update(productVariants)
           .set({ metadata: { ...metadata, stockQty: available - sold }, updatedAt: now })
-          .where(eq(productVariants.id, variantId)).run();
-        tx.insert(stockTransactions).values({
+          .where(eq(productVariants.id, variantId)));
+        statements.push(db.insert(stockTransactions).values({
           id: nanoid(),
           ownerId: user.id,
           productVariantId: variantId,
           type: 'out',
           quantity: sold,
           referenceId: invoiceId,
-        }).run();
+        }));
       }
+      await runBatch(db, statements);
 
-      return Response.json({ id: invoiceId, invoiceNumber, ...(clientId && { invoice: ownedInvoice() }) }, { status: 201 });
-    }, { behavior: 'immediate' });
+      return Response.json({ id: invoiceId, invoiceNumber, ...(clientId && { invoice: await ownedInvoice() }) }, { status: 201 });
+    });
   } catch (error) {
     return serverError(error);
   }

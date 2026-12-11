@@ -1,0 +1,21 @@
+# BillMint API on Cloudflare Workers Free + D1 (free tier, workers.dev URL).
+# Local: pnpm worker:migrate:local && pnpm worker:dev  (secrets in .dev.vars)
+name = "billmint-api"
+main = "worker/index.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[alias]
+"@/db/client" = "./db/client.d1.ts"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "billmint"
+# Replace with the id printed by `pnpm exec wrangler d1 create billmint`.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "drizzle"
+
+[observability]
+enabled = true

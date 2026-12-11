@@ -1,4 +1,5 @@
 import { db } from '@/db/client';
+import { insertRows, retryOnConflict, runBatch } from '@/db/database';
 import { productPhotos, products, productVariants } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
@@ -56,46 +57,43 @@ export async function POST(request: Request) {
     }
 
     const productId = nanoid();
-    const created = db.transaction((tx) => {
-      const existing = tx.query.products.findFirst({
+    return retryOnConflict(async () => {
+      const existing = await db.query.products.findFirst({
         where: and(eq(products.ownerId, user.id), eq(products.sku, cleanSku)),
-      }).sync();
-      if (existing) return false;
+      });
+      if (existing) return apiError('SKU already exists.', 409);
 
-      tx.insert(products).values({
-        id: productId,
-        ownerId: user.id,
-        name: name.trim(),
-        sku: cleanSku,
-        description: typeof category === 'string' ? category : null,
-        metadata: {
-          ...(isRecord(metadata) ? metadata : {}),
-          ...(typeof imageEmoji === 'string' ? { imageEmoji } : {}),
-          ...(typeof category === 'string' ? { category } : {}),
-        },
-      }).run();
-      tx.insert(productVariants).values([...quantities].map(([size, stockQty]) => ({
-        id: nanoid(),
-        productId,
-        name: size,
-        sku: `${cleanSku}-${size}`,
-        price: sellingPrice,
-        cost: costPrice,
-        metadata: {
-          size,
-          stockQty,
-        },
-      }))).run();
-      if (photo) {
-        tx.insert(productPhotos).values({
+      await runBatch(db, [
+        db.insert(products).values({
+          id: productId,
+          ownerId: user.id,
+          name: name.trim(),
+          sku: cleanSku,
+          description: typeof category === 'string' ? category : null,
+          metadata: {
+            ...(isRecord(metadata) ? metadata : {}),
+            ...(typeof imageEmoji === 'string' ? { imageEmoji } : {}),
+            ...(typeof category === 'string' ? { category } : {}),
+          },
+        }),
+        ...insertRows(db, productVariants, [...quantities].map(([size, stockQty]) => ({
+          id: nanoid(),
+          productId,
+          name: size,
+          sku: `${cleanSku}-${size}`,
+          price: sellingPrice,
+          cost: costPrice,
+          metadata: {
+            size,
+            stockQty,
+          },
+        }))),
+        ...(photo ? [db.insert(productPhotos).values({
           productId, jpeg: photo.jpeg, fingerprint: photo.fingerprint,
-        }).run();
-      }
-      return true;
-    }, { behavior: 'immediate' });
-
-    if (!created) return apiError('SKU already exists.', 409);
-    return Response.json({ id: productId }, { status: 201 });
+        })] : []),
+      ]);
+      return Response.json({ id: productId }, { status: 201 });
+    });
   } catch (error) {
     return serverError(error);
   }
