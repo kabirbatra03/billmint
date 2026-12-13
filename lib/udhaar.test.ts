@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { migrateSqlite } from '@/db/sqlite';
 import { parsePaymentAmount, reminderMessage, reminderPhone, reminderUrl } from './udhaar';
 
 test('reminders include the customer, exact due amount and shop details in free device links', () => {
@@ -29,7 +29,7 @@ test('udhaar APIs isolate checkout, balances and repayments while applying payme
   process.env.BETTER_AUTH_URL = 'http://localhost:8081';
   process.env.BETTER_AUTH_SECRET = 'local-udhaar-test-secret-only-12345678';
   const { db } = await import('@/db/client');
-  migrate(db, { migrationsFolder: './drizzle' });
+  migrateSqlite(db, './drizzle');
   const { auth } = await import('@/lib/auth-server');
   const { POST: addCustomer } = await import('@/app/api/customers+api');
   const { POST: checkout } = await import('@/app/api/invoices+api');

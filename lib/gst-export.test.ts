@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { migrateSqlite } from '@/db/sqlite';
 import { strFromU8, unzipSync } from 'fflate';
 import { buildGstExport, gstExportRange, type GstExportInvoice } from './gst-export';
 import { invoiceTotals } from './money';
@@ -72,7 +72,7 @@ test('authenticated GST export isolates merchants and customers, and excludes ca
   const [{ db }, { auth }, { GET }, { customers, invoices, invoiceItems }] = await Promise.all([
     import('@/db/client'), import('@/lib/auth-server'), import('@/app/api/reports/gst-export+api'), import('@/db/schema'),
   ]);
-  migrate(db, { migrationsFolder: 'drizzle' });
+  migrateSqlite(db, 'drizzle');
   async function merchant(name: string) {
     const { headers, response } = await auth.api.signUpEmail({
       body: { name, email: `${name}@example.test`, password: 'test-only-password' }, returnHeaders: true,

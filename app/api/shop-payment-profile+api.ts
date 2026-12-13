@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
 
-    const profile = db.select({ upiId: shopPaymentProfiles.upiId })
+    const profile = await db.select({ upiId: shopPaymentProfiles.upiId })
       .from(shopPaymentProfiles).where(eq(shopPaymentProfiles.ownerId, user.id)).get();
     return Response.json({ upiId: profile?.upiId ?? null }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
@@ -27,12 +27,12 @@ export async function PUT(request: Request) {
     if (typeof input !== 'string') return apiError('Enter a UPI ID or leave it blank to remove it.');
     const upiId = input.trim();
     if (!upiId) {
-      db.delete(shopPaymentProfiles).where(eq(shopPaymentProfiles.ownerId, user.id)).run();
+      await db.delete(shopPaymentProfiles).where(eq(shopPaymentProfiles.ownerId, user.id)).run();
       return Response.json({ upiId: null });
     }
     if (!isUpiId(upiId)) return apiError('Enter a valid UPI ID, like name@bank.');
 
-    db.insert(shopPaymentProfiles).values({ ownerId: user.id, upiId })
+    await db.insert(shopPaymentProfiles).values({ ownerId: user.id, upiId })
       .onConflictDoUpdate({ target: shopPaymentProfiles.ownerId, set: { upiId } }).run();
     return Response.json({ upiId });
   } catch (error) {

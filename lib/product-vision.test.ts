@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
+import { migrateSqlite } from '@/db/sqlite';
 import { encode } from 'jpeg-js';
 import { photoMatchCartLine } from './catalog';
 import { fingerprintPixels, isFingerprint, rankPhotoMatches } from './product-vision';
@@ -50,7 +50,7 @@ test('the match and photo endpoints isolate merchants and preserve a photo saved
   process.env.BETTER_AUTH_URL = 'http://localhost:8081';
   process.env.BETTER_AUTH_SECRET = 'local-product-vision-test-secret-only-123456789';
   const { db } = await import('@/db/client');
-  migrate(db, { migrationsFolder: './drizzle' });
+  migrateSqlite(db, './drizzle');
   const { auth } = await import('@/lib/auth-server');
   const { POST: create } = await import('@/app/api/products+api');
   const { POST: match } = await import('@/app/api/products/match+api');

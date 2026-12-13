@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     const range = gstExportRange(new URL(request.url).searchParams);
     if (!range) return apiError('Choose a valid month or an inclusive start and end date.');
 
-    const rows = db.select({
+    const rows = await db.select({
       id: invoices.id,
       invoiceNumber: invoices.invoiceNumber,
       issueDate: invoices.issueDate,

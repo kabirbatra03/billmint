@@ -1,9 +1,10 @@
 import { db } from '@/db/client';
+import { guard, retryOnConflict, runBatch, type Statement, variantUnchanged } from '@/db/database';
 import { products, productVariants, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
 import { requireUser } from '@/lib/session-server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 export async function GET(request: Request, { id }: { id: string }) {
   try {
@@ -48,21 +49,22 @@ export async function PATCH(request: Request, { id }: { id: string }) {
       if (entry.change) changes.set(entry.variantId, entry.change);
     }
 
-    return db.transaction((tx) => {
-      const product = tx.query.products.findFirst({
+    return retryOnConflict(async () => {
+      const product = await db.query.products.findFirst({
         where: and(eq(products.ownerId, user.id), eq(products.id, id)),
         with: { variants: true },
-      }).sync();
+      });
       if (!product) return apiError('Product not found.', 404);
-      const applied = tx.query.stockTransactions.findMany({
+      const applied = await db.query.stockTransactions.findMany({
         where: and(eq(stockTransactions.ownerId, user.id), eq(stockTransactions.referenceId, editId)),
-      }).sync();
+      });
       if (applied.length && (applied.length !== changes.size ||
         applied.some((entry) => changes.get(entry.productVariantId) !== entry.quantity))) {
         return apiError('Your earlier stock save went through. Reopen the item to change it again.', 409);
       }
 
       const now = new Date();
+      const statements: Statement[] = [];
       const updates = [];
       for (const [variantId, change] of applied.length ? [] : changes) {
         const variant = product.variants.find((entry) => entry.id === variantId);
@@ -73,25 +75,30 @@ export async function PATCH(request: Request, { id }: { id: string }) {
         if (stockQty < 0 || !Number.isSafeInteger(stockQty)) {
           return apiError(`Stock for ${product.name} (${variant.name}) changed. Refresh and try again.`, 409);
         }
+        statements.push(variantUnchanged(db, variantId, variant.metadata));
         updates.push({ variantId, metadata, previousQty, stockQty, change });
+      }
+      if (updates.length) {
+        statements.push(guard(db, sql`not exists (select 1 from ${stockTransactions}
+          where ${stockTransactions.ownerId} = ${user.id} and ${stockTransactions.referenceId} = ${editId})`));
       }
 
       if (name !== undefined) {
-        tx.update(products).set({ name: (name as string).trim(), updatedAt: now })
-          .where(eq(products.id, product.id)).run();
+        statements.push(db.update(products).set({ name: (name as string).trim(), updatedAt: now })
+          .where(eq(products.id, product.id)));
       }
       if (costPrice !== undefined || sellingPrice !== undefined) {
-        tx.update(productVariants).set({
+        statements.push(db.update(productVariants).set({
           ...(costPrice !== undefined && { cost: costPrice as number }),
           ...(sellingPrice !== undefined && { price: sellingPrice as number }),
           updatedAt: now,
-        }).where(eq(productVariants.productId, product.id)).run();
+        }).where(eq(productVariants.productId, product.id)));
       }
       for (const { variantId, metadata, previousQty, stockQty, change } of updates) {
-        tx.update(productVariants)
+        statements.push(db.update(productVariants)
           .set({ metadata: { ...metadata, stockQty }, updatedAt: now })
-          .where(eq(productVariants.id, variantId)).run();
-        tx.insert(stockTransactions).values({
+          .where(eq(productVariants.id, variantId)));
+        statements.push(db.insert(stockTransactions).values({
           id: nanoid(),
           ownerId: user.id,
           productVariantId: variantId,
@@ -100,15 +107,16 @@ export async function PATCH(request: Request, { id }: { id: string }) {
           reason: 'Stock edited',
           referenceId: editId,
           metadata: { previousQty, stockQty },
-        }).run();
+        }));
       }
+      await runBatch(db, statements);
 
-      const updated = tx.query.products.findFirst({
+      const updated = await db.query.products.findFirst({
         where: eq(products.id, product.id),
         with: { variants: true },
-      }).sync();
+      });
       return Response.json({ product: updated });
-    }, { behavior: 'immediate' });
+    });
   } catch (error) {
     return serverError(error);
   }
