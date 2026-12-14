@@ -76,7 +76,7 @@
     "db:push": "drizzle-kit push",
     "db:seed": "tsx db/seed.ts",
     "db:studio": "drizzle-kit studio",
-    "web:build": "EXPO_WEB_OUTPUT=single expo export --platform web --output-dir dist/web",
+    "web:build": "node -e \"const { execSync } = require('node:child_process'); execSync('pnpm exec expo export --platform web --output-dir dist/web', { stdio: 'inherit', env: { ...process.env, EXPO_WEB_OUTPUT: 'single' } });\"",
     "worker:dev": "wrangler dev",
     "worker:migrate:local": "wrangler d1 migrations apply billmint --local",
     "worker:migrate:remote": "wrangler d1 migrations apply billmint --remote",
