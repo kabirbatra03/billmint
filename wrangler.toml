@@ -16,5 +16,10 @@ database_name = "billmint"
 database_id = "f658da03-3466-4b14-a040-6e91bbd42cef"
 migrations_dir = "drizzle"
 
+[assets]
+directory = "./dist/web"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
 [observability]
 enabled = true

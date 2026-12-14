@@ -76,10 +76,11 @@
     "db:push": "drizzle-kit push",
     "db:seed": "tsx db/seed.ts",
     "db:studio": "drizzle-kit studio",
+    "web:build": "EXPO_WEB_OUTPUT=single expo export --platform web --output-dir dist/web",
     "worker:dev": "wrangler dev",
     "worker:migrate:local": "wrangler d1 migrations apply billmint --local",
     "worker:migrate:remote": "wrangler d1 migrations apply billmint --remote",
-    "worker:deploy": "wrangler deploy"
+    "worker:deploy": "pnpm web:build && wrangler deploy"
   },
   "packageManager": "pnpm@10.15.1",
   "private": true
