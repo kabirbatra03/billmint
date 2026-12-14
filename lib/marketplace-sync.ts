@@ -903,6 +903,13 @@ export async function executeMarketplaceSync(
         ok: false,
         error: 'No sync response returned by adapter.',
       };
+      const unchangedJobWhere = and(
+        eq(marketplaceSyncJobs.id, job.id),
+        eq(marketplaceSyncJobs.ownerId, ownerId),
+        eq(marketplaceSyncJobs.targetQuantity, job.targetQuantity),
+        eq(marketplaceSyncJobs.externalSku, job.externalSku),
+        eq(marketplaceSyncJobs.updatedAt, job.updatedAt),
+      );
       if (outcome.ok) {
         synced++;
         anySyncedForMarketplace = true;
@@ -918,7 +925,7 @@ export async function executeMarketplaceSync(
               lastSyncedAt: now,
               updatedAt: now,
             })
-            .where(and(eq(marketplaceSyncJobs.id, job.id), eq(marketplaceSyncJobs.ownerId, ownerId))),
+            .where(unchangedJobWhere),
         );
         results.push({ marketplace, jobId: job.id, externalSku: job.externalSku, status: 'synced' });
       } else {
@@ -934,7 +941,7 @@ export async function executeMarketplaceSync(
               lastAttemptAt: now,
               updatedAt: now,
             })
-            .where(and(eq(marketplaceSyncJobs.id, job.id), eq(marketplaceSyncJobs.ownerId, ownerId))),
+            .where(unchangedJobWhere),
         );
         results.push({
           marketplace,

@@ -442,4 +442,38 @@ test('marketplace APIs enforce merchant isolation, queue stock changes across al
   assert.equal(syncEndpointRes.status, 200);
   const syncEndpointData = await syncEndpointRes.json();
   assert.equal(syncEndpointData.csvPending, 1);
+
+  // In-flight sync must not clobber a newer stock update queued during pushStock
+  const prepEdit = await editProduct(
+    req(`products/${productId}`, merchantA.cookie, 'PATCH', {
+      editId: 'edit0000000000000002',
+      stockChanges: [{ variantId, change: -2 }],
+    }),
+    { id: productId },
+  );
+  assert.equal(prepEdit.status, 200);
+  let adapterCalled = false;
+  const racingAdapter = {
+    marketplace: 'amazon' as const,
+    async pushStock(_conn: MarketplaceConnection, jobs: MarketplaceSyncJob[]) {
+      adapterCalled = true;
+      // Simulate checkout reducing stock 9 -> 6 while the HTTP push for 9 is in flight
+      const raceCheckout = await checkout(
+        req('invoices', merchantA.cookie, 'POST', {
+          items: [{ productId, productVariantId: variantId, quantity: 3 }],
+        }),
+      );
+      assert.equal(raceCheckout.status, 201);
+      return jobs.map((j) => ({ jobId: j.id, ok: true }));
+    },
+  };
+  await executeMarketplaceSync(db, merchantA.userId, {
+    marketplace: 'amazon',
+    adapters: { amazon: racingAdapter },
+  });
+  assert.equal(adapterCalled, true);
+  queue = await (await getSyncJobs(req('marketplaces/sync', merchantA.cookie))).json();
+  const amzAfterRace = queue.jobs.find((j: { marketplace: string }) => j.marketplace === 'amazon');
+  assert.equal(amzAfterRace.status, 'pending');
+  assert.equal(amzAfterRace.targetQuantity, 6);
 });
