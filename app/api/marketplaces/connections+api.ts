@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { chunk, retryOnConflict, runBatch, type Statement } from '@/db/database';
+import { guard, retryOnConflict, runBatch, type Statement, variantUnchanged } from '@/db/database';
 import {
   marketplaceConnections,
   marketplaceSkuMappings,
@@ -115,6 +115,7 @@ export async function PUT(request: Request) {
       if (reEnabled) {
         const mappedRows = await db
           .select({
+            mappingId: marketplaceSkuMappings.id,
             productVariantId: marketplaceSkuMappings.productVariantId,
             externalSku: marketplaceSkuMappings.externalSku,
             externalProductId: marketplaceSkuMappings.externalProductId,
@@ -137,6 +138,17 @@ export async function PUT(request: Request) {
             ? Math.trunc(row.variantMetadata.stockQty)
             : 0;
           statements.push(
+            variantUnchanged(db, row.productVariantId, row.variantMetadata),
+            guard(
+              db,
+              sql`exists (
+                select 1 from ${marketplaceSkuMappings}
+                where ${marketplaceSkuMappings.id} = ${row.mappingId}
+                  and ${marketplaceSkuMappings.ownerId} = ${user.id}
+                  and ${marketplaceSkuMappings.externalSku} = ${row.externalSku}
+                  and ${marketplaceSkuMappings.externalProductId} is ${row.externalProductId ?? null}
+              )`,
+            ),
             db
               .insert(marketplaceSyncJobs)
               .values({
@@ -174,9 +186,7 @@ export async function PUT(request: Request) {
         }
       }
 
-      for (const part of chunk(statements, 20)) {
-        await runBatch(db, part);
-      }
+      await runBatch(db, statements);
 
       const saved = await db
         .select()
