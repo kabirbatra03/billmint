@@ -508,4 +508,44 @@ test('marketplace APIs enforce merchant isolation, queue stock changes across al
   queue = await (await getSyncJobs(req('marketplaces/sync', merchantA.cookie))).json();
   const amzAfterApiCsv = queue.jobs.find((j: { marketplace: string }) => j.marketplace === 'amazon');
   assert.equal(amzAfterApiCsv.status, 'pending');
+
+  // Case-distinct mapped SKUs must each update their exact variant on CSV import
+  const prod2Res = await createProduct(
+    req('products', merchantA.cookie, 'POST', {
+      name: 'Cotton Kurti',
+      sku: 'CTN-02',
+      costPrice: 400,
+      sellingPrice: 900,
+      variants: [{ name: 'M', stockQty: 20 }],
+    }),
+  );
+  assert.equal(prod2Res.status, 201);
+  const { id: product2Id } = await prod2Res.json();
+  const { product: prod2 } = await (
+    await getProduct(req(`products/${product2Id}`, merchantA.cookie), { id: product2Id })
+  ).json();
+  const variant2Id = prod2.variants[0].id as string;
+  assert.equal(
+    (
+      await saveMapping(
+        req('marketplaces/mappings', merchantA.cookie, 'POST', {
+          marketplace: 'amazon',
+          productVariantId: variant2Id,
+          externalSku: 'amz-slk-l',
+        }),
+      )
+    ).status,
+    201,
+  );
+  const caseCsvRes = await importCsv(
+    req('marketplaces/csv', merchantA.cookie, 'POST', {
+      marketplace: 'amazon',
+      csv: 'sku,quantity\nAMZ-SLK-L,8\namz-slk-l,13\n',
+    }),
+  );
+  assert.equal(caseCsvRes.status, 200);
+  const v1AfterCase = await db.select().from(productVariants).where(eq(productVariants.id, variantId)).get();
+  const v2AfterCase = await db.select().from(productVariants).where(eq(productVariants.id, variant2Id)).get();
+  assert.equal(v1AfterCase?.metadata?.stockQty, 8);
+  assert.equal(v2AfterCase?.metadata?.stockQty, 13);
 });

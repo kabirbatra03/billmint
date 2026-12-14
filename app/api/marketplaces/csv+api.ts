@@ -211,12 +211,26 @@ export async function POST(request: Request) {
           ),
         )
         .all();
-      const mappingByExternalSku = new Map(
-        existingMappings.map((mapping) => [mapping.externalSku.toLowerCase(), mapping]),
+      const mappingByExactExternalSku = new Map(
+        existingMappings.map((mapping) => [mapping.externalSku, mapping]),
       );
+      const mappingsByLowerExternalSku = new Map<string, (typeof existingMappings)[number][]>();
+      for (const mapping of existingMappings) {
+        const lower = mapping.externalSku.toLowerCase();
+        const list = mappingsByLowerExternalSku.get(lower) ?? [];
+        list.push(mapping);
+        mappingsByLowerExternalSku.set(lower, list);
+      }
       const mappingByVariantId = new Map(
         existingMappings.map((mapping) => [mapping.productVariantId, mapping]),
       );
+
+      const findMappingByExternalSku = (externalSku: string) => {
+        const exact = mappingByExactExternalSku.get(externalSku);
+        if (exact) return exact;
+        const candidates = mappingsByLowerExternalSku.get(externalSku.toLowerCase());
+        return candidates?.length === 1 ? candidates[0] : undefined;
+      };
 
       const now = new Date();
       const statements: Statement[] = [];
@@ -227,7 +241,7 @@ export async function POST(request: Request) {
       let mappingsCreated = 0;
 
       for (const row of parsed.rows) {
-        let mapping = mappingByExternalSku.get(row.externalSku.toLowerCase());
+        let mapping = findMappingByExternalSku(row.externalSku);
         let variant = mapping ? variantById.get(mapping.productVariantId) : undefined;
 
         if (!variant && row.billmintSku) {
@@ -245,7 +259,11 @@ export async function POST(request: Request) {
             };
             statements.push(db.insert(marketplaceSkuMappings).values(newMapping));
             mapping = newMapping;
-            mappingByExternalSku.set(row.externalSku.toLowerCase(), newMapping);
+            mappingByExactExternalSku.set(row.externalSku, newMapping);
+            const lower = row.externalSku.toLowerCase();
+            const list = mappingsByLowerExternalSku.get(lower) ?? [];
+            list.push(newMapping);
+            mappingsByLowerExternalSku.set(lower, list);
             mappingByVariantId.set(variant.id, newMapping);
             mappingsCreated++;
           }
