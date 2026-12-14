@@ -13,8 +13,7 @@ preview_urls = false
 [[d1_databases]]
 binding = "DB"
 database_name = "billmint"
-# Replace with the id printed by `pnpm exec wrangler d1 create billmint`.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f658da03-3466-4b14-a040-6e91bbd42cef"
 migrations_dir = "drizzle"
 
 [observability]
