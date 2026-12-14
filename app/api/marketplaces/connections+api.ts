@@ -1,8 +1,14 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { retryOnConflict, runBatch } from '@/db/database';
-import { marketplaceConnections } from '@/db/schema';
-import { apiError, readBody, serverError } from '@/lib/api-server';
+import { chunk, retryOnConflict, runBatch, type Statement } from '@/db/database';
+import {
+  marketplaceConnections,
+  marketplaceSkuMappings,
+  marketplaceSyncJobs,
+  products,
+  productVariants,
+} from '@/db/schema';
+import { apiError, isNonNegativeNumber, readBody, serverError } from '@/lib/api-server';
 import {
   isMarketplace,
   MARKETPLACES,
@@ -65,9 +71,11 @@ export async function PUT(request: Request) {
 
       const now = new Date();
       const { mode, enabled, sellerId, marketplaceRegionId, apiEndpoint, credentials } = validated.value;
+      const reEnabled = Boolean(existing && !existing.enabled && enabled);
 
+      const statements: Statement[] = [];
       if (existing) {
-        await runBatch(db, [
+        statements.push(
           db
             .update(marketplaceConnections)
             .set({
@@ -85,9 +93,9 @@ export async function PUT(request: Request) {
                 eq(marketplaceConnections.ownerId, user.id),
               ),
             ),
-        ]);
+        );
       } else {
-        await runBatch(db, [
+        statements.push(
           db.insert(marketplaceConnections).values({
             id: nanoid(),
             ownerId: user.id,
@@ -101,7 +109,73 @@ export async function PUT(request: Request) {
             createdAt: now,
             updatedAt: now,
           }),
-        ]);
+        );
+      }
+
+      if (reEnabled) {
+        const mappedRows = await db
+          .select({
+            productVariantId: marketplaceSkuMappings.productVariantId,
+            externalSku: marketplaceSkuMappings.externalSku,
+            externalProductId: marketplaceSkuMappings.externalProductId,
+            variantMetadata: productVariants.metadata,
+          })
+          .from(marketplaceSkuMappings)
+          .innerJoin(productVariants, eq(productVariants.id, marketplaceSkuMappings.productVariantId))
+          .innerJoin(products, eq(products.id, productVariants.productId))
+          .where(
+            and(
+              eq(marketplaceSkuMappings.ownerId, user.id),
+              eq(marketplaceSkuMappings.marketplace, marketplace),
+              eq(products.ownerId, user.id),
+            ),
+          )
+          .all();
+
+        for (const row of mappedRows) {
+          const targetQuantity = isNonNegativeNumber(row.variantMetadata?.stockQty)
+            ? Math.trunc(row.variantMetadata.stockQty)
+            : 0;
+          statements.push(
+            db
+              .insert(marketplaceSyncJobs)
+              .values({
+                id: nanoid(),
+                ownerId: user.id,
+                marketplace,
+                productVariantId: row.productVariantId,
+                externalSku: row.externalSku,
+                externalProductId: row.externalProductId,
+                targetQuantity,
+                status: 'pending',
+                triggerSource: 'stock_edit',
+                attempts: 0,
+                lastError: null,
+                createdAt: now,
+                updatedAt: now,
+              })
+              .onConflictDoUpdate({
+                target: [
+                  marketplaceSyncJobs.ownerId,
+                  marketplaceSyncJobs.marketplace,
+                  marketplaceSyncJobs.productVariantId,
+                ],
+                set: {
+                  externalSku: row.externalSku,
+                  externalProductId: row.externalProductId,
+                  targetQuantity,
+                  status: 'pending',
+                  triggerSource: 'stock_edit',
+                  lastError: null,
+                  updatedAt: now,
+                },
+              }),
+          );
+        }
+      }
+
+      for (const part of chunk(statements, 20)) {
+        await runBatch(db, part);
       }
 
       const saved = await db

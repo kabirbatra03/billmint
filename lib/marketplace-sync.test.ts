@@ -476,4 +476,26 @@ test('marketplace APIs enforce merchant isolation, queue stock changes across al
   const amzAfterRace = queue.jobs.find((j: { marketplace: string }) => j.marketplace === 'amazon');
   assert.equal(amzAfterRace.status, 'pending');
   assert.equal(amzAfterRace.targetQuantity, 6);
+
+  // Disabling a connection, changing stock, then re-enabling must rebuild pending queue with latest stock
+  assert.equal(
+    (await putConnection(req('marketplaces/connections', merchantA.cookie, 'PUT', { marketplace: 'myntra', enabled: false }))).status,
+    200,
+  );
+  const disabledEdit = await editProduct(
+    req(`products/${productId}`, merchantA.cookie, 'PATCH', {
+      editId: 'edit0000000000000003',
+      stockChanges: [{ variantId, change: -2 }],
+    }),
+    { id: productId },
+  );
+  assert.equal(disabledEdit.status, 200);
+  assert.equal(
+    (await putConnection(req('marketplaces/connections', merchantA.cookie, 'PUT', { marketplace: 'myntra', enabled: true }))).status,
+    200,
+  );
+  queue = await (await getSyncJobs(req('marketplaces/sync', merchantA.cookie))).json();
+  const mynAfterResume = queue.jobs.find((j: { marketplace: string }) => j.marketplace === 'myntra');
+  assert.equal(mynAfterResume.status, 'pending');
+  assert.equal(mynAfterResume.targetQuantity, 4);
 });
