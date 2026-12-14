@@ -765,13 +765,16 @@ export const myntraPartnerApiAdapter: MarketplaceAdapter = {
         const bySku = new Map(body.results.map((entry) => [entry.sku_code, entry]));
         return jobs.map((job) => {
           const item = bySku.get(job.externalSku);
-          if (!item || item.status === 'ok' || item.status === 'success') {
+          if (item && (item.status === 'ok' || item.status === 'success')) {
             return { jobId: job.id, ok: true };
           }
           return {
             jobId: job.id,
             ok: false,
-            error: sanitizeAdapterError(item.error ?? 'Myntra rejected SKU inventory update.', secrets),
+            error: sanitizeAdapterError(
+              item ? (item.error ?? 'Myntra rejected SKU inventory update.') : 'Myntra did not acknowledge SKU inventory update.',
+              secrets,
+            ),
           };
         });
       }

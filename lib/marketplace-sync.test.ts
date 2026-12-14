@@ -187,6 +187,12 @@ test('Amazon SP-API and Myntra Partner API adapters push stock and redact secret
   };
   const myntraOk = await myntraPartnerApiAdapter.pushStock(myntraConn, [myntraJob], myntraFetch);
   assert.deepEqual(myntraOk, [{ jobId: 'j2', ok: true }]);
+
+  const missingAckJob: MarketplaceSyncJob = { ...myntraJob, id: 'j3', externalSku: 'MYN-SKU-2' };
+  const myntraPartial = await myntraPartnerApiAdapter.pushStock(myntraConn, [myntraJob, missingAckJob], myntraFetch);
+  assert.deepEqual(myntraPartial[0], { jobId: 'j2', ok: true });
+  assert.equal(myntraPartial[1].ok, false);
+  assert.match(myntraPartial[1].error ?? '', /did not acknowledge/i);
 });
 
 test('marketplace APIs enforce merchant isolation, queue stock changes across all 4 flows, retry syncs, and handle CSV feeds', async () => {
