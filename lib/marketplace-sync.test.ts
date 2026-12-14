@@ -67,6 +67,12 @@ test('connection validation enforces API credentials and redaction never leaks s
   assert.ok(validateConnectionUpdate('amazon', { mode: 'api', sellerId: 'S1' }).error);
   assert.ok(validateConnectionUpdate('myntra', { mode: 'api', sellerId: 'M1', credentials: { partnerKey: 'pk' } }).error);
   assert.ok(validateConnectionUpdate('amazon', { apiEndpoint: 'http://insecure.example.com' }).error);
+  assert.ok(validateConnectionUpdate('amazon', { apiEndpoint: 'https://evil.example.com' }).error);
+  assert.ok(validateConnectionUpdate('myntra', { apiEndpoint: 'https://169.254.169.254/latest' }).error);
+  assert.ok(validateConnectionUpdate('myntra', { apiEndpoint: 'https://api.myntra.com.evil.com' }).error);
+  assert.ok(validateConnectionUpdate('myntra', { apiEndpoint: 'https://api.myntra.com:8443' }).error);
+  assert.ok(validateConnectionUpdate('amazon', { apiEndpoint: 'https://sandbox.sellingpartnerapi-eu.amazon.com' }).value);
+  assert.ok(validateConnectionUpdate('myntra', { apiEndpoint: 'https://sandbox.myntra.com' }).value);
 
   const validAmazon = validateConnectionUpdate('amazon', {
     mode: 'api',

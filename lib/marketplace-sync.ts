@@ -107,7 +107,27 @@ export function normalizeExternalProductId(value: unknown): string | null | unde
   return trimmed;
 }
 
-export function validateApiEndpoint(value: unknown): string | null | undefined {
+const ALLOWED_AMAZON_API_HOSTS = new Set([
+  'sellingpartnerapi-eu.amazon.com',
+  'sellingpartnerapi-na.amazon.com',
+  'sellingpartnerapi-fe.amazon.com',
+  'sandbox.sellingpartnerapi-eu.amazon.com',
+  'sandbox.sellingpartnerapi-na.amazon.com',
+  'sandbox.sellingpartnerapi-fe.amazon.com',
+]);
+
+function isAllowedMarketplaceHost(hostname: string, marketplace?: Marketplace): boolean {
+  const host = hostname.toLowerCase();
+  const isAmazonHost = ALLOWED_AMAZON_API_HOSTS.has(host);
+  const isMyntraHost =
+    host === 'api.myntra.com' ||
+    (host.endsWith('.myntra.com') && /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.myntra\.com$/.test(host));
+  if (marketplace === 'amazon') return isAmazonHost;
+  if (marketplace === 'myntra') return isMyntraHost;
+  return isAmazonHost || isMyntraHost;
+}
+
+export function validateApiEndpoint(value: unknown, marketplace?: Marketplace): string | null | undefined {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
@@ -115,7 +135,8 @@ export function validateApiEndpoint(value: unknown): string | null | undefined {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:') return undefined;
-    if (parsed.username || parsed.password) return undefined;
+    if (parsed.username || parsed.password || parsed.port || parsed.search || parsed.hash) return undefined;
+    if (!isAllowedMarketplaceHost(parsed.hostname, marketplace)) return undefined;
     return parsed.origin + parsed.pathname.replace(/\/$/, '');
   } catch {
     return undefined;
@@ -229,9 +250,14 @@ export function validateConnectionUpdate(
       ? (existing?.marketplaceRegionId ?? (marketplace === 'amazon' ? DEFAULT_AMAZON_MARKETPLACE_ID : null))
       : (regionInput ?? (marketplace === 'amazon' ? DEFAULT_AMAZON_MARKETPLACE_ID : null));
 
-  const endpointInput = validateApiEndpoint(body.apiEndpoint);
+  const endpointInput = validateApiEndpoint(body.apiEndpoint, marketplace);
   if (body.apiEndpoint !== undefined && endpointInput === undefined) {
-    return { error: 'API endpoint must be a valid https:// URL.' };
+    return {
+      error:
+        marketplace === 'amazon'
+          ? 'Amazon API endpoint must be an official Amazon SP-API https:// URL.'
+          : 'Myntra API endpoint must be an official *.myntra.com https:// URL.',
+    };
   }
   const apiEndpoint =
     body.apiEndpoint === undefined
@@ -553,8 +579,16 @@ export const amazonSpApiAdapter: MarketplaceAdapter = {
     const creds = connection.credentials ?? {};
     const sellerId = connection.sellerId?.trim() ?? '';
     const marketplaceId = connection.marketplaceRegionId?.trim() || DEFAULT_AMAZON_MARKETPLACE_ID;
-    const endpoint = (connection.apiEndpoint?.trim() || DEFAULT_AMAZON_ENDPOINT).replace(/\/$/, '');
+    const endpoint = validateApiEndpoint(connection.apiEndpoint?.trim() || DEFAULT_AMAZON_ENDPOINT, 'amazon');
     const secrets = [creds.lwaClientSecret, creds.lwaRefreshToken];
+
+    if (!endpoint) {
+      return jobs.map((job) => ({
+        jobId: job.id,
+        ok: false,
+        error: 'Amazon API endpoint must be an official Amazon SP-API https:// URL.',
+      }));
+    }
 
     if (!hasCompleteApiCredentials('amazon', sellerId, creds)) {
       return jobs.map((job) => ({
@@ -649,8 +683,16 @@ export const myntraPartnerApiAdapter: MarketplaceAdapter = {
   async pushStock(connection, jobs, fetchImpl = fetch) {
     const creds = connection.credentials ?? {};
     const sellerId = connection.sellerId?.trim() ?? '';
-    const endpoint = (connection.apiEndpoint?.trim() || DEFAULT_MYNTRA_ENDPOINT).replace(/\/$/, '');
+    const endpoint = validateApiEndpoint(connection.apiEndpoint?.trim() || DEFAULT_MYNTRA_ENDPOINT, 'myntra');
     const secrets = [creds.apiSecret];
+
+    if (!endpoint) {
+      return jobs.map((job) => ({
+        jobId: job.id,
+        ok: false,
+        error: 'Myntra API endpoint must be an official *.myntra.com https:// URL.',
+      }));
+    }
 
     if (!hasCompleteApiCredentials('myntra', sellerId, creds)) {
       return jobs.map((job) => ({
