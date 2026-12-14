@@ -134,7 +134,7 @@ function ConnectionCard({
           <Text className="text-lg font-bold text-foreground">
             {isAmazon ? t('Amazon') : t('Myntra')}
           </Text>
-          <Badge variant={mode === 'api' ? 'primary' : 'success'}>
+          <Badge variant={mode === 'api' ? 'primary' : 'success'} className="shrink-0">
             {mode === 'api' ? t('Direct Seller API') : t('CSV Stock Feed (Free)')}
           </Badge>
         </View>
@@ -556,15 +556,17 @@ export default function MarketplaceSyncScreen() {
     return (
       <View key={job.id} className="bg-card border border-border rounded-2xl p-4 gap-2">
         <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2 flex-1">
-            <Badge variant={job.marketplace === 'amazon' ? 'warning' : 'primary'}>
+          <View className="flex-row items-center gap-2 flex-1 min-w-0">
+            <Badge variant={job.marketplace === 'amazon' ? 'warning' : 'primary'} className="shrink-0">
               {job.marketplace === 'amazon' ? t('Amazon') : t('Myntra')}
             </Badge>
             <Text className="text-sm font-semibold text-foreground flex-1" numberOfLines={1}>
               {job.productName} ({job.variantName})
             </Text>
           </View>
-          <Badge variant={statusVariant}>{statusLabel}</Badge>
+          <Badge variant={statusVariant} className="shrink-0">
+            {statusLabel}
+          </Badge>
         </View>
         <View className="flex-row items-center justify-between">
           <Text className="text-xs text-muted-foreground">
@@ -698,7 +700,7 @@ export default function MarketplaceSyncScreen() {
                 </Button>
               </View>
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 disabled={!online}
                 onPress={() => {
