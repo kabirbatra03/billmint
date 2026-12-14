@@ -572,4 +572,35 @@ test('marketplace APIs enforce merchant isolation, queue stock changes across al
     .slice(beforeTxns.length)
     .reduce((sum, entry) => sum + entry.quantity, 0);
   assert.equal(addedDelta, -6);
+
+  // Stale mapping read before a concurrent delete must fail the batch guard instead of reviving an obsolete job
+  const { buildSyncJobStatements } = await import('./marketplace-sync');
+  const { runBatch } = await import('@/db/database');
+  const staleStmts = await buildSyncJobStatements(
+    db,
+    merchantA.userId,
+    [{ variantId: variant2Id, stockQty: 5 }],
+    'checkout',
+  );
+  assert.ok(staleStmts.length >= 2);
+  const allMappings = await (await getMappings(req('marketplaces/mappings', merchantA.cookie))).json();
+  const variant2Mapping = allMappings.mappings.find(
+    (m: { productVariantId: string; marketplace: string }) =>
+      m.productVariantId === variant2Id && m.marketplace === 'amazon',
+  );
+  assert.ok(variant2Mapping);
+  assert.equal(
+    (
+      await deleteMapping(req(`marketplaces/mappings/${variant2Mapping.id}`, merchantA.cookie, 'DELETE'), {
+        id: variant2Mapping.id,
+      })
+    ).status,
+    200,
+  );
+  await assert.rejects(() => runBatch(db, staleStmts), /malformed JSON/);
+  queue = await (await getSyncJobs(req('marketplaces/sync', merchantA.cookie))).json();
+  assert.equal(
+    queue.jobs.some((j: { productVariantId: string }) => j.productVariantId === variant2Id),
+    false,
+  );
 });

@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
   chunk,
+  guard,
   MAX_BOUND_PARAMETERS,
   runBatch,
   type Database,
@@ -358,6 +359,16 @@ export async function buildSyncJobStatements(
     const targetQuantity = qtyByVariant.get(mapping.productVariantId);
     if (targetQuantity === undefined) continue;
     statements.push(
+      guard(
+        database,
+        sql`exists (
+          select 1 from ${marketplaceSkuMappings}
+          where ${marketplaceSkuMappings.id} = ${mapping.id}
+            and ${marketplaceSkuMappings.ownerId} = ${ownerId}
+            and ${marketplaceSkuMappings.externalSku} = ${mapping.externalSku}
+            and ${marketplaceSkuMappings.externalProductId} is ${mapping.externalProductId ?? null}
+        )`,
+      ),
       database
         .insert(marketplaceSyncJobs)
         .values({
