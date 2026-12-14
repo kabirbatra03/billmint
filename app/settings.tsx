@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, Modal } from 'react-native';
 import { Switch } from 'react-native';
+import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/components/ui/ScreenWrapper';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
@@ -258,6 +259,7 @@ function ToggleRow({
 }
 
 export default function SettingsScreen() {
+  const router = useRouter();
   const { owner } = useBillingSession();
   const { language, t } = useLanguage();
   const [showLanguages, setShowLanguages] = useState(false);
@@ -297,6 +299,17 @@ export default function SettingsScreen() {
 
         <SectionTitle>{t('UPI payments')}</SectionTitle>
         <ShopUpiSettings />
+
+        <SectionTitle>{t('Marketplace Sync')}</SectionTitle>
+        <View className="bg-card border border-border rounded-2xl overflow-hidden">
+          <SettingsRow
+            icon={Globe}
+            title={t('Marketplace Sync')}
+            subtitle={t('Sync stock with Amazon & Myntra')}
+            isLast
+            onPress={() => router.push('/marketplaces' as any)}
+          />
+        </View>
 
         <SectionTitle>{t('Appearance')}</SectionTitle>
         <View className="bg-card border border-border rounded-2xl overflow-hidden">

@@ -39,6 +39,7 @@ export default function RootLayout() {
                 <Stack.Screen name="invoices" />
                 <Stack.Screen name="udhaar/index" />
                 <Stack.Screen name="udhaar/[id]" />
+                <Stack.Screen name="marketplaces/index" />
                 <Stack.Screen name="reports" />
                 <Stack.Screen
                   name="scan"

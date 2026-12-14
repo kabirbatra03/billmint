@@ -203,6 +203,60 @@ export const stockTransactions = sqliteTable('stock_transactions', {
     .default(sql`(unixepoch())`),
 });
 
+export const marketplaceConnections = sqliteTable('marketplace_connections', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  marketplace: text('marketplace', { enum: ['amazon', 'myntra'] }).notNull(),
+  mode: text('mode', { enum: ['csv', 'api'] }).notNull().default('csv'),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  sellerId: text('seller_id'),
+  marketplaceRegionId: text('marketplace_region_id'),
+  apiEndpoint: text('api_endpoint'),
+  credentials: text('credentials', { mode: 'json' }).$type<Record<string, string>>().default({}),
+  lastSyncedAt: integer('last_synced_at', { mode: 'timestamp_ms' }),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+}, (table) => [
+  uniqueIndex('marketplace_connections_owner_marketplace_idx').on(table.ownerId, table.marketplace),
+]);
+
+export const marketplaceSkuMappings = sqliteTable('marketplace_sku_mappings', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  marketplace: text('marketplace', { enum: ['amazon', 'myntra'] }).notNull(),
+  productVariantId: text('product_variant_id').notNull().references(() => productVariants.id, { onDelete: 'cascade' }),
+  externalSku: text('external_sku').notNull(),
+  externalProductId: text('external_product_id'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+}, (table) => [
+  uniqueIndex('marketplace_sku_mappings_owner_mkt_variant_idx').on(table.ownerId, table.marketplace, table.productVariantId),
+  uniqueIndex('marketplace_sku_mappings_owner_mkt_sku_idx').on(table.ownerId, table.marketplace, table.externalSku),
+  index('marketplace_sku_mappings_variant_idx').on(table.ownerId, table.productVariantId),
+]);
+
+export const marketplaceSyncJobs = sqliteTable('marketplace_sync_jobs', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  marketplace: text('marketplace', { enum: ['amazon', 'myntra'] }).notNull(),
+  productVariantId: text('product_variant_id').notNull().references(() => productVariants.id, { onDelete: 'cascade' }),
+  externalSku: text('external_sku').notNull(),
+  externalProductId: text('external_product_id'),
+  targetQuantity: integer('target_quantity').notNull(),
+  syncedQuantity: integer('synced_quantity'),
+  status: text('status', { enum: ['pending', 'synced', 'failed'] }).notNull().default('pending'),
+  triggerSource: text('trigger_source').notNull().default('stock_edit'),
+  attempts: integer('attempts').notNull().default(0),
+  lastError: text('last_error'),
+  lastAttemptAt: integer('last_attempt_at', { mode: 'timestamp_ms' }),
+  lastSyncedAt: integer('last_synced_at', { mode: 'timestamp_ms' }),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+}, (table) => [
+  uniqueIndex('marketplace_sync_jobs_owner_mkt_variant_idx').on(table.ownerId, table.marketplace, table.productVariantId),
+  index('marketplace_sync_jobs_owner_status_idx').on(table.ownerId, table.status),
+]);
+
 export type Product = typeof products.$inferSelect;
 export type NewProduct = typeof products.$inferInsert;
 export type ProductVariant = typeof productVariants.$inferSelect;
@@ -215,6 +269,9 @@ export type InvoiceItem = typeof invoiceItems.$inferSelect;
 export type NewInvoiceItem = typeof invoiceItems.$inferInsert;
 export type StockTransaction = typeof stockTransactions.$inferSelect;
 export type NewStockTransaction = typeof stockTransactions.$inferInsert;
+export type MarketplaceConnection = typeof marketplaceConnections.$inferSelect;
+export type MarketplaceSkuMapping = typeof marketplaceSkuMappings.$inferSelect;
+export type MarketplaceSyncJob = typeof marketplaceSyncJobs.$inferSelect;
 
 export const productsRelations = relations(products, ({ many }) => ({
   variants: many(productVariants),

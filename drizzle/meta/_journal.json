@@ -43,6 +43,13 @@
       "when": 1796727038304,
       "tag": "0005_udhaar",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797234800000,
+      "tag": "0006_marketplace_sync",
+      "breakpoints": true
     }
   ]
 }

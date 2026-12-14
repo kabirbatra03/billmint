@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { chunk, guard, MAX_BOUND_PARAMETERS, runBatch, type Database, type Statement, variantUnchanged } from '@/db/database';
 import { products, productVariants, stockTransactions } from '@/db/schema';
 import { isNonNegativeNumber, isRecord } from '@/lib/api-server';
+import { buildSyncJobStatements } from '@/lib/marketplace-sync';
 import { nanoid } from '@/lib/nanoid';
 import { isSupplierBillGstRate, MAX_SUPPLIER_BILL_ROWS, supplierBillNameKey, type SupplierBillItem } from '@/lib/supplier-bill';
 
@@ -111,6 +112,17 @@ export async function receiveSupplierBillStock(database: Database, ownerId: stri
       reason: 'Supplier bill', referenceId,
       metadata: { previousQty, stockQty, unitCost: row.unitCost, lineIndex, line: JSON.stringify(row) },
     }));
+  }
+  if (runningQty.size) {
+    statements.push(
+      ...(await buildSyncJobStatements(
+        database,
+        ownerId,
+        [...runningQty].map(([variantId, stockQty]) => ({ variantId, stockQty })),
+        'supplier_bill',
+        now,
+      )),
+    );
   }
   await runBatch(database, statements);
   return { count: rows.length };

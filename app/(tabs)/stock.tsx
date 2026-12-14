@@ -93,7 +93,14 @@ export default function StockScreen() {
           </Pressable>
         </View>
 
-        <Button variant="outline" onPress={() => router.push('/inventory/supplier-bill')}>{t('Scan supplier bill')}</Button>
+        <View className="flex-row gap-2">
+          <Button variant="outline" size="sm" className="flex-1" onPress={() => router.push('/inventory/supplier-bill')}>
+            {t('Scan supplier bill')}
+          </Button>
+          <Button variant="outline" size="sm" className="flex-1" onPress={() => router.push('/marketplaces' as any)}>
+            {t('Marketplace Sync')}
+          </Button>
+        </View>
 
         {/* Summary Pills */}
         <View className="flex-row gap-3">

@@ -3,6 +3,7 @@ import { guard, retryOnConflict, runBatch, type Statement, variantUnchanged } fr
 import { products, productVariants, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
+import { buildSyncJobStatements } from '@/lib/marketplace-sync';
 import { requireUser } from '@/lib/session-server';
 import { and, eq, sql } from 'drizzle-orm';
 
@@ -108,6 +109,17 @@ export async function PATCH(request: Request, { id }: { id: string }) {
           referenceId: editId,
           metadata: { previousQty, stockQty },
         }));
+      }
+      if (updates.length) {
+        statements.push(
+          ...(await buildSyncJobStatements(
+            db,
+            user.id,
+            updates.map(({ variantId, stockQty }) => ({ variantId, stockQty })),
+            'stock_edit',
+            now,
+          )),
+        );
       }
       await runBatch(db, statements);
 
