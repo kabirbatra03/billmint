@@ -651,7 +651,29 @@ export const amazonSpApiAdapter: MarketplaceAdapter = {
           }),
         });
         if (response.ok) {
-          results.push({ jobId: job.id, ok: true });
+          const body = (await response.json().catch(() => null)) as {
+            status?: string;
+            issues?: { severity?: string; message?: string }[];
+          } | null;
+          const submissionStatus = typeof body?.status === 'string' ? body.status.toUpperCase() : null;
+          if (submissionStatus && submissionStatus !== 'ACCEPTED' && submissionStatus !== 'VALID') {
+            const issueText = Array.isArray(body?.issues)
+              ? body.issues
+                  .map((issue) => (typeof issue?.message === 'string' ? issue.message.trim() : ''))
+                  .filter(Boolean)
+                  .join('; ')
+              : '';
+            results.push({
+              jobId: job.id,
+              ok: false,
+              error: sanitizeAdapterError(
+                `Amazon SP-API rejected listing update (${submissionStatus})${issueText ? `: ${issueText}` : ''}`,
+                [...secrets, accessToken],
+              ),
+            });
+          } else {
+            results.push({ jobId: job.id, ok: true });
+          }
         } else {
           const text = await response.text().catch(() => '');
           results.push({

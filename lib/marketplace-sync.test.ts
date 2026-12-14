@@ -155,6 +155,16 @@ test('Amazon SP-API and Myntra Partner API adapters push stock and redact secret
   assert.deepEqual(amazonOk, [{ jobId: 'j1', ok: true }]);
   assert.equal(calls.length, 2);
 
+  const invalidAmazonFetch: typeof fetch = async (input) => {
+    if (String(input).includes('/auth/o2/token')) {
+      return Response.json({ access_token: 'tok-123' });
+    }
+    return Response.json({ status: 'INVALID', issues: [{ severity: 'ERROR', message: 'Unknown SKU' }] });
+  };
+  const amazonInvalid = await amazonSpApiAdapter.pushStock(amazonConn, [job], invalidAmazonFetch);
+  assert.equal(amazonInvalid[0].ok, false);
+  assert.match(amazonInvalid[0].error ?? '', /INVALID.*Unknown SKU/);
+
   const leakFetch: typeof fetch = async () =>
     new Response('Invalid secret AMZ_TOP_SECRET_999', { status: 401 });
   const amazonErr = await amazonSpApiAdapter.pushStock(amazonConn, [job], leakFetch);
