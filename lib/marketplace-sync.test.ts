@@ -498,4 +498,14 @@ test('marketplace APIs enforce merchant isolation, queue stock changes across al
   const mynAfterResume = queue.jobs.find((j: { marketplace: string }) => j.marketplace === 'myntra');
   assert.equal(mynAfterResume.status, 'pending');
   assert.equal(mynAfterResume.targetQuantity, 4);
+
+  // Exporting a CSV for a Direct Seller API connection must not mark pending API sync jobs as synced
+  const apiCsvRes = await exportCsv(req('marketplaces/csv?marketplace=amazon', merchantA.cookie));
+  assert.equal(apiCsvRes.status, 200);
+  const apiCsvPayload = await apiCsvRes.json();
+  assert.equal(apiCsvPayload.rowCount, 1);
+  assert.equal(apiCsvPayload.markedSynced, 0);
+  queue = await (await getSyncJobs(req('marketplaces/sync', merchantA.cookie))).json();
+  const amzAfterApiCsv = queue.jobs.find((j: { marketplace: string }) => j.marketplace === 'amazon');
+  assert.equal(amzAfterApiCsv.status, 'pending');
 });

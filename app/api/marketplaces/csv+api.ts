@@ -70,8 +70,21 @@ export async function GET(request: Request) {
     const today = new Date().toISOString().slice(0, 10);
     const filename = `billmint-${marketplace}-stock-${today}.csv`;
 
+    const connection = await db
+      .select({ mode: marketplaceConnections.mode })
+      .from(marketplaceConnections)
+      .where(
+        and(
+          eq(marketplaceConnections.ownerId, user.id),
+          eq(marketplaceConnections.marketplace, marketplace),
+        ),
+      )
+      .get();
+
+    const shouldMarkSynced = markSynced && (!connection || connection.mode === 'csv');
+
     let markedSynced = 0;
-    if (markSynced && rows.length) {
+    if (shouldMarkSynced && rows.length) {
       const now = new Date();
       const statements: Statement[] = rows.map((row, index) => {
         const qty = feedRows[index].quantity;
