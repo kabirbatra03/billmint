@@ -235,6 +235,7 @@ export async function POST(request: Request) {
       const now = new Date();
       const statements: Statement[] = [];
       const changedVariants = new Map<string, number>();
+      const runningQtyByVariant = new Map<string, number>();
       const guardedVariants = new Set<string>();
       const unmatchedSkus: string[] = [];
       let updated = 0;
@@ -275,7 +276,8 @@ export async function POST(request: Request) {
         }
 
         const metadata = variant.metadata ?? {};
-        const previousQty = isNonNegativeNumber(metadata.stockQty) ? Math.trunc(metadata.stockQty) : 0;
+        const initialQty = isNonNegativeNumber(metadata.stockQty) ? Math.trunc(metadata.stockQty) : 0;
+        const previousQty = runningQtyByVariant.get(variant.id) ?? initialQty;
         if (!guardedVariants.has(variant.id)) {
           statements.push(variantUnchanged(db, variant.id, variant.metadata));
           guardedVariants.add(variant.id);
@@ -299,6 +301,7 @@ export async function POST(request: Request) {
             }),
           );
         }
+        runningQtyByVariant.set(variant.id, row.quantity);
 
         // Mark this marketplace's sync job as synced since we just imported from it
         statements.push(

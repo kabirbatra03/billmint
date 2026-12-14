@@ -548,4 +548,28 @@ test('marketplace APIs enforce merchant isolation, queue stock changes across al
   const v2AfterCase = await db.select().from(productVariants).where(eq(productVariants.id, variant2Id)).get();
   assert.equal(v1AfterCase?.metadata?.stockQty, 8);
   assert.equal(v2AfterCase?.metadata?.stockQty, 13);
+
+  // Duplicate CSV rows for the same SKU must keep stock transaction deltas summing to the net change
+  const { stockTransactions } = await import('@/db/schema');
+  const beforeTxns = await db
+    .select()
+    .from(stockTransactions)
+    .where(eq(stockTransactions.productVariantId, variant2Id))
+    .all();
+  const dupCsvRes = await importCsv(
+    req('marketplaces/csv', merchantA.cookie, 'POST', {
+      marketplace: 'amazon',
+      csv: 'sku,quantity\namz-slk-l,10\namz-slk-l,7\n',
+    }),
+  );
+  assert.equal(dupCsvRes.status, 200);
+  const afterTxns = await db
+    .select()
+    .from(stockTransactions)
+    .where(eq(stockTransactions.productVariantId, variant2Id))
+    .all();
+  const addedDelta = afterTxns
+    .slice(beforeTxns.length)
+    .reduce((sum, entry) => sum + entry.quantity, 0);
+  assert.equal(addedDelta, -6);
 });
