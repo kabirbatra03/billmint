@@ -21,9 +21,16 @@ export function Badge({ children, variant = 'primary', className }: BadgeProps) 
     secondary: 'bg-muted text-muted-foreground',
   };
 
+  const content = typeof children === 'string' ? children.replace(/ /g, '\u00A0') : children;
+
   return (
     <View className={cn('px-2.5 py-1 rounded-full self-start', styles[variant], className)}>
-      <Text className={cn('text-xs font-medium', styles[variant].split(' ')[1])}>{children}</Text>
+      <Text
+        textBreakStrategy="simple"
+        className={cn('text-xs font-medium', styles[variant].split(' ')[1])}
+      >
+        {content}
+      </Text>
     </View>
   );
 }
