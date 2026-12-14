@@ -622,7 +622,7 @@ export default function MarketplaceSyncScreen() {
               }`}
             >
               <Text
-                className={`text-sm font-semibold ${
+                className={`text-sm font-medium text-center w-full ${
                   activeTab === key ? 'text-white' : 'text-foreground'
                 }`}
               >

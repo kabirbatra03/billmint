@@ -23,7 +23,7 @@ export function Badge({ children, variant = 'primary', className }: BadgeProps) 
 
   return (
     <View className={cn('px-2.5 py-1 rounded-full self-start', styles[variant], className)}>
-      <Text className={cn('text-xs font-semibold', styles[variant].split(' ')[1])}>{children}</Text>
+      <Text className={cn('text-xs font-medium', styles[variant].split(' ')[1])}>{children}</Text>
     </View>
   );
 }
