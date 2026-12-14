@@ -50,6 +50,7 @@ const menuItems: MenuItem[] = [
   },
   { icon: FileText, title: 'Invoices & Bills', route: '/invoices', iconBg: '#f0fdfa', iconColor: '#0d9488' },
   { icon: Users, title: 'Udhaar', subtitle: 'Customer balances and payment reminders', route: '/udhaar', iconBg: '#f0fdfa', iconColor: '#0d9488' },
+  { icon: Package, title: 'Marketplace Sync', subtitle: 'Sync stock with Amazon & Myntra', route: '/marketplaces', badge: 'New', iconBg: '#f0fdfa', iconColor: '#0d9488' },
   { icon: Chart, title: 'Reports & Analytics', subtitle: 'Daily and monthly sales', route: '/reports', iconBg: '#eff6ff', iconColor: '#3b82f6' },
   { icon: Barcode, title: 'Barcode Scanner', subtitle: 'Quick scan to add or find', route: '/scan', iconBg: '#f5f3ff', iconColor: '#8b5cf6' },
   { icon: Package, title: 'Categories', subtitle: 'Manage product categories', iconBg: '#fff7ed', iconColor: '#f97316' },

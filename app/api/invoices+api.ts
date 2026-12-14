@@ -5,6 +5,7 @@ import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '
 import { gstinStateCode, gstStateName } from '@/lib/gst';
 import { isLocalInvoiceId, nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
+import { buildSyncJobStatements } from '@/lib/marketplace-sync';
 import { requireUser } from '@/lib/session-server';
 import { checkoutPayment } from '@/lib/udhaar';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -206,6 +207,17 @@ export async function POST(request: Request) {
           quantity: sold,
           referenceId: invoiceId,
         }));
+      }
+      if (changes.size) {
+        statements.push(
+          ...(await buildSyncJobStatements(
+            db,
+            user.id,
+            [...changes].map(([variantId, { available, sold }]) => ({ variantId, stockQty: available - sold })),
+            clientId ? 'offline_invoice' : 'checkout',
+            now,
+          )),
+        );
       }
       await runBatch(db, statements);
 

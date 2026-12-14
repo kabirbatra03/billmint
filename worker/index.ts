@@ -4,6 +4,11 @@ import * as customers from '@/app/api/customers+api';
 import * as health from '@/app/api/health+api';
 import * as invoices from '@/app/api/invoices+api';
 import * as invoice from '@/app/api/invoices/[id]+api';
+import * as marketplaceConnections from '@/app/api/marketplaces/connections+api';
+import * as marketplaceCsv from '@/app/api/marketplaces/csv+api';
+import * as marketplaceMappings from '@/app/api/marketplaces/mappings+api';
+import * as marketplaceMapping from '@/app/api/marketplaces/mappings/[id]+api';
+import * as marketplaceSync from '@/app/api/marketplaces/sync+api';
 import * as products from '@/app/api/products+api';
 import * as product from '@/app/api/products/[id]+api';
 import * as productPhoto from '@/app/api/products/[id]/photo+api';
@@ -27,6 +32,11 @@ const routes: [string, Record<string, unknown>][] = [
   ['/api/customers', customers],
   ['/api/invoices', invoices],
   ['/api/invoices/:id', invoice],
+  ['/api/marketplaces/connections', marketplaceConnections],
+  ['/api/marketplaces/csv', marketplaceCsv],
+  ['/api/marketplaces/mappings', marketplaceMappings],
+  ['/api/marketplaces/mappings/:id', marketplaceMapping],
+  ['/api/marketplaces/sync', marketplaceSync],
   ['/api/products', products],
   ['/api/products/match', productMatch],
   ['/api/products/stock-snapshot', stockSnapshot],

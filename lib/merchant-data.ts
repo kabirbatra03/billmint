@@ -5,8 +5,49 @@ import { useBillingSession } from '@/lib/billing-session';
 import { refreshBillingResource, useBillingSnapshot } from '@/lib/offline-billing';
 import { availableProducts, type BillingData } from '@/lib/offline-billing-model';
 import type { SalesPeriod, SalesReport } from '@/lib/sales-reports';
+import type { SafeMarketplaceConnection, Marketplace, SyncJobStatus } from '@/lib/marketplace-sync';
 import type { UdhaarLedger, UdhaarSummary } from '@/lib/udhaar';
 import type { Customer, Invoice, InvoiceItem, Product, ProductVariant } from '@/db/schema';
+
+export type MarketplaceMappingItem = {
+  id: string;
+  marketplace: Marketplace;
+  productVariantId: string;
+  externalSku: string;
+  externalProductId: string | null;
+  productId: string;
+  productName: string;
+  variantName: string;
+  billmintSku: string;
+  stockQty: number;
+  updatedAt: string;
+};
+
+export type MarketplaceSyncJobItem = {
+  id: string;
+  marketplace: Marketplace;
+  productVariantId: string;
+  externalSku: string;
+  externalProductId: string | null;
+  targetQuantity: number;
+  syncedQuantity: number | null;
+  status: SyncJobStatus;
+  triggerSource: string;
+  attempts: number;
+  lastError: string | null;
+  lastAttemptAt: string | null;
+  lastSyncedAt: string | null;
+  updatedAt: string;
+  productName: string;
+  variantName: string;
+  billmintSku: string;
+};
+
+export type MarketplaceSyncSummary = {
+  pending: number;
+  synced: number;
+  failed: number;
+};
 
 type ProductData = Pick<Product, 'id' | 'name' | 'sku' | 'description' | 'metadata'>;
 export type VariantData = Pick<ProductVariant, 'id' | 'name' | 'sku' | 'price' | 'cost' | 'metadata'>;
@@ -101,6 +142,12 @@ export const useProducts = () => useCachedResource('products');
 export const useCustomers = () => useCachedResource('customers');
 export const useShopTaxProfile = () => useCachedResource('profile');
 export const useShopUpiId = () => useResource<string | null>('/api/shop-payment-profile', 'upiId', { clearOnBlur: true });
+export const useMarketplaceConnections = () =>
+  useResource<SafeMarketplaceConnection[]>('/api/marketplaces/connections', 'connections');
+export const useMarketplaceMappings = () =>
+  useResource<MarketplaceMappingItem[]>('/api/marketplaces/mappings', 'mappings');
+export const useMarketplaceSyncJobs = () =>
+  useResource<MarketplaceSyncJobItem[]>('/api/marketplaces/sync', 'jobs');
 
 export function useInvoices() {
   const { owner } = useBillingSession();
