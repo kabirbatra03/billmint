@@ -30,13 +30,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       language,
       hasSelectedLanguage: selected !== null,
       selectLanguage(next) {
+        let saved = true;
         try {
           writeBillingValue(storageKey, next);
         } catch {
-          // Keep the selection in memory so onboarding still advances if storage is restricted.
+          saved = false;
         }
         setSelected(next);
-        return true;
+        return saved;
       },
       t: (message, values) => translate(language, message, values),
     };
