@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { languages } from '@/lib/i18n';
 
-export function LanguagePicker({ onSelected }: { onSelected: () => void }) {
+export function LanguagePicker({ onSelected }: { onSelected?: () => void }) {
   const { language, selectLanguage, t } = useLanguage();
   const [failed, setFailed] = useState(false);
 
@@ -17,8 +17,12 @@ export function LanguagePicker({ onSelected }: { onSelected: () => void }) {
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
             onPress={() => {
-              if (selectLanguage(code)) onSelected();
-              else setFailed(true);
+              if (selectLanguage(code)) {
+                setFailed(false);
+                onSelected?.();
+              } else {
+                setFailed(true);
+              }
             }}
             className={`flex-row items-center gap-3 rounded-xl border bg-card px-4 py-2.5 active:opacity-80 ${selected ? 'border-primary' : 'border-border'}`}
           >

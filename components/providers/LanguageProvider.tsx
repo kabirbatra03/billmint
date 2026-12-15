@@ -30,13 +30,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       language,
       hasSelectedLanguage: selected !== null,
       selectLanguage(next) {
+        let saved = true;
         try {
           writeBillingValue(storageKey, next);
         } catch {
-          return false;
+          saved = false;
         }
         setSelected(next);
-        return true;
+        return saved;
       },
       t: (message, values) => translate(language, message, values),
     };
