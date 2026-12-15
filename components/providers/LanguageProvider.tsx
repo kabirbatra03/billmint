@@ -33,7 +33,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         try {
           writeBillingValue(storageKey, next);
         } catch {
-          return false;
+          // Keep the selection in memory so onboarding still advances if storage is restricted.
         }
         setSelected(next);
         return true;
