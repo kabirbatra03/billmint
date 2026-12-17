@@ -126,13 +126,16 @@ export function generateJoinCode(): string {
 }
 
 export function redactProductCosts<
-  V extends { cost: number },
-  P extends { costPrice: number; variants?: V[] },
+  V extends { cost: number | null },
+  P extends { metadata: Record<string, unknown> | null; variants?: V[] },
 >(product: P, permissions: ShopPermissions): P {
   if (permissions.canViewReports || permissions.canInventory) return product;
+  const nextMeta = product.metadata && 'costPrice' in product.metadata
+    ? { ...product.metadata, costPrice: 0 }
+    : product.metadata;
   return {
     ...product,
-    costPrice: 0,
+    metadata: nextMeta,
     ...(product.variants ? { variants: product.variants.map((v) => ({ ...v, cost: 0 })) } : {}),
   };
 }

@@ -44,6 +44,8 @@ test('shop permission matrix and join code helpers enforce owner vs staff rules'
   assert.deepEqual(revoked, EMPTY_PERMISSIONS);
 
   assert.equal(normalizeJoinCode(' 482-913 '), '482913');
+  assert.equal(normalizeJoinCode('482 913'), '482913');
+  assert.equal(normalizeJoinCode('482 913 99'), '482913');
   assert.equal(isJoinCode('482913'), true);
   assert.equal(isJoinCode('48291'), false);
   assert.equal(formatJoinCode('482913'), '482 913');
@@ -66,6 +68,7 @@ test('multi-user shop APIs enforce join codes, shared data, staff permissions, r
   const { DELETE: revokeInvite } = await import('@/app/api/shop/invites/[id]+api');
   const { POST: joinShop } = await import('@/app/api/shop/join+api');
   const { GET: getProducts, POST: createProduct } = await import('@/app/api/products+api');
+  const { POST: stockSnapshot } = await import('@/app/api/products/stock-snapshot+api');
   const { PATCH: updateProduct } = await import('@/app/api/products/[id]+api');
   const { GET: getCustomers, POST: createCustomer } = await import('@/app/api/customers+api');
   const { GET: getInvoices, POST: createInvoice } = await import('@/app/api/invoices+api');
@@ -157,10 +160,14 @@ test('multi-user shop APIs enforce join codes, shared data, staff permissions, r
   const reuseBill = await joinShop(req('shop/join', invStaff.cookie, 'POST', { code: billInvite.code }));
   assert.equal(reuseBill.status, 404);
 
-  // Billing staff sees Owner A's product, creates a customer, and bills it!
-  const billProds = await (await getProducts(req('products', billStaff.cookie))).json() as { products: { id: string; variants: { id: string }[] }[] };
+  // Billing staff sees Owner A's product (with wholesale cost redacted), creates a customer, and bills it!
+  const billProds = await (await getProducts(req('products', billStaff.cookie))).json() as {
+    products: { id: string; metadata: { costPrice?: number } | null; variants: { id: string; cost: number | null }[] }[];
+  };
   assert.equal(billProds.products.length, 1);
   assert.equal(billProds.products[0].id, ownerProductId);
+  assert.equal(billProds.products[0].metadata?.costPrice ?? 0, 0);
+  assert.equal(billProds.products[0].variants[0].cost, 0);
   const ownerVariantId = billProds.products[0].variants[0].id;
 
   const custRes = await createCustomer(req('customers', billStaff.cookie, 'POST', { name: 'Riya Sharma', phone: '9876543210' }));
@@ -212,7 +219,13 @@ test('multi-user shop APIs enforce join codes, shared data, staff permissions, r
   const ownerProds = await (await getProducts(req('products', ownerA.cookie))).json() as { products: { id: string }[] };
   assert.equal(ownerProds.products.length, 2);
 
-  // Inventory staff is DENIED billing, customers, udhaar, reports, settings, marketplaces
+  // Inventory staff is DENIED billing, customers, udhaar, reports, settings, marketplaces, and confirmed invoice lookup in stock-snapshot
+  const invSnapRes = await stockSnapshot(req('products/stock-snapshot', invStaff.cookie, 'POST', {
+    pendingIds: ['local-0123456789abcdefghijklmn'],
+  }));
+  assert.equal(invSnapRes.status, 200);
+  const invSnapshot = await invSnapRes.json() as { products: unknown[]; confirmedInvoices: unknown[] };
+  assert.equal(invSnapshot.confirmedInvoices.length, 0);
   assert.equal((await getCustomers(req('customers', invStaff.cookie))).status, 403);
   assert.equal((await getInvoices(req('invoices', invStaff.cookie))).status, 403);
   assert.equal((await createInvoice(req('invoices', invStaff.cookie, 'POST', {
