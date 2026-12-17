@@ -102,6 +102,14 @@ export const shopInvites = sqliteTable('shop_invites', {
   index('shop_invites_shop_idx').on(table.shopId),
 ]);
 
+export const shopJoinAttempts = sqliteTable('shop_join_attempts', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  attemptedAt: integer('attempted_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+}, (table) => [
+  index('shop_join_attempts_user_time_idx').on(table.userId, table.attemptedAt),
+]);
+
 export const products = sqliteTable('products', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull().default(''),

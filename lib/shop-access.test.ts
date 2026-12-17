@@ -268,4 +268,17 @@ test('multi-user shop APIs enforce join codes, shared data, staff permissions, r
   assert.equal(revokedMe.shop.status, 'revoked');
   assert.equal((await getProducts(req('products', billStaff.cookie))).status, 403);
   assert.equal((await getInvoices(req('invoices', billStaff.cookie))).status, 403);
+
+  // 7. Rate limiting: max 5 failed join attempts per user per 15 minutes returns 429
+  const guesser = await signUp('Guesser');
+  for (let i = 0; i < 5; i += 1) {
+    const failed = await joinShop(req('shop/join', guesser.cookie, 'POST', { code: `99999${i}` }));
+    assert.equal(failed.status, 404);
+  }
+  const throttled = await joinShop(req('shop/join', guesser.cookie, 'POST', { code: extraInvite.code }));
+  assert.equal(throttled.status, 429);
+
+  // Another user is unaffected by guesser's rate limit
+  const validJoiner = await signUp('Valid Joiner');
+  assert.equal((await joinShop(req('shop/join', validJoiner.cookie, 'POST', { code: extraInvite.code }))).status, 200);
 });

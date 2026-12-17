@@ -49,6 +49,8 @@ export type ShopInviteItem = {
 
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 export const MAX_ACTIVE_INVITES_PER_SHOP = 10;
+export const MAX_FAILED_JOIN_ATTEMPTS = 5;
+export const JOIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
 
 export const EMPTY_PERMISSIONS: ShopPermissions = {
   canBill: false,

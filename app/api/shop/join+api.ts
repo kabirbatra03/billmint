@@ -1,16 +1,32 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { guard, retryOnConflict, runBatch, type Statement } from '@/db/database';
-import { shopInvites, shopMembers, shops } from '@/db/schema';
+import { shopInvites, shopJoinAttempts, shopMembers, shops } from '@/db/schema';
 import { apiError, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
 import { findMembership, getShopContextForUser, isShopEmpty, requireUser } from '@/lib/session-server';
-import { isJoinCode, normalizeJoinCode } from '@/lib/shop-access';
+import {
+  isJoinCode,
+  JOIN_ATTEMPT_WINDOW_MS,
+  MAX_FAILED_JOIN_ATTEMPTS,
+  normalizeJoinCode,
+} from '@/lib/shop-access';
 
 export async function POST(request: Request) {
   try {
     const user = await requireUser(request);
     if (user instanceof Response) return user;
+
+    const now = new Date();
+    const windowStart = new Date(now.getTime() - JOIN_ATTEMPT_WINDOW_MS);
+    const recentFailures = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(shopJoinAttempts)
+      .where(and(eq(shopJoinAttempts.userId, user.id), gte(shopJoinAttempts.attemptedAt, windowStart)))
+      .get();
+    if ((recentFailures?.count ?? 0) >= MAX_FAILED_JOIN_ATTEMPTS) {
+      return apiError('Too many failed join attempts. Please try again in 15 minutes.', 429);
+    }
 
     const body = await readBody(request);
     const code = normalizeJoinCode(body.code);
@@ -19,7 +35,8 @@ export async function POST(request: Request) {
     }
 
     return retryOnConflict(async () => {
-      const now = new Date();
+      const attemptNow = new Date();
+      const attemptWindowStart = new Date(attemptNow.getTime() - JOIN_ATTEMPT_WINDOW_MS);
       const invite = await db
         .select()
         .from(shopInvites)
@@ -32,7 +49,17 @@ export async function POST(request: Request) {
         )
         .get();
 
-      if (!invite || invite.expiresAt.getTime() <= now.getTime()) {
+      if (!invite || invite.expiresAt.getTime() <= attemptNow.getTime()) {
+        await db.batch([
+          db
+            .delete(shopJoinAttempts)
+            .where(and(eq(shopJoinAttempts.userId, user.id), lt(shopJoinAttempts.attemptedAt, attemptWindowStart))),
+          db.insert(shopJoinAttempts).values({
+            id: nanoid(),
+            userId: user.id,
+            attemptedAt: attemptNow,
+          }),
+        ]);
         return apiError('This join code is invalid or has expired.', 404);
       }
 
@@ -69,16 +96,17 @@ export async function POST(request: Request) {
             where ${shopInvites.id} = ${invite.id}
               and ${shopInvites.usedAt} is null
               and ${shopInvites.revokedAt} is null
-              and ${shopInvites.expiresAt} > ${now.getTime()}
+              and ${shopInvites.expiresAt} > ${attemptNow.getTime()}
           )`,
         ),
         db
           .update(shopInvites)
           .set({
             usedByUserId: user.id,
-            usedAt: now,
+            usedAt: attemptNow,
           })
           .where(eq(shopInvites.id, invite.id)),
+        db.delete(shopJoinAttempts).where(eq(shopJoinAttempts.userId, user.id)),
       ];
 
       if (emptyOwnShopId) {
@@ -97,8 +125,8 @@ export async function POST(request: Request) {
           canBill: invite.canBill,
           canInventory: invite.canInventory,
           status: 'active',
-          createdAt: now,
-          updatedAt: now,
+          createdAt: attemptNow,
+          updatedAt: attemptNow,
         }),
       );
 

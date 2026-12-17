@@ -43,6 +43,14 @@ CREATE TABLE `shop_invites` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `shop_invites_active_code_idx` ON `shop_invites` (`code`) WHERE "shop_invites"."used_at" IS NULL AND "shop_invites"."revoked_at" IS NULL;--> statement-breakpoint
 CREATE INDEX `shop_invites_shop_idx` ON `shop_invites` (`shop_id`);--> statement-breakpoint
+CREATE TABLE `shop_join_attempts` (
+	`id` text PRIMARY KEY NOT NULL,
+	`user_id` text NOT NULL,
+	`attempted_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `shop_join_attempts_user_time_idx` ON `shop_join_attempts` (`user_id`,`attempted_at`);--> statement-breakpoint
 INSERT OR IGNORE INTO `shops` (`id`, `owner_user_id`, `name`)
 SELECT `id`, `id`, `name` FROM `user`;--> statement-breakpoint
 INSERT OR IGNORE INTO `shop_members` (`id`, `shop_id`, `user_id`, `role`, `can_bill`, `can_inventory`, `status`)
