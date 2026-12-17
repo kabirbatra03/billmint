@@ -122,7 +122,13 @@ function useCachedResource<K extends 'products' | 'customers' | 'profile'>(resou
   useFocusEffect(refresh);
   const error = errors?.[resource] ?? storageError ?? (!online || unreachable ? 'No saved copy yet. Reconnect to load shop data.' : undefined);
   return {
-    data: useMemo(() => resource === 'products' ? availableProducts(data) as BillingData[K] : data[resource], [data, resource]),
+    data: useMemo(() => {
+      if (!allowed) return undefined;
+      if (resource === 'products') {
+        return (shop?.permissions.canBill ? availableProducts(data) : data.products) as BillingData[K];
+      }
+      return data[resource];
+    }, [allowed, data, resource, shop?.permissions.canBill]),
     error: data[resource] === undefined ? error : undefined,
     loading: Boolean(owner && allowed && data[resource] === undefined && !error),
     refresh,
