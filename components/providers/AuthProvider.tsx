@@ -25,9 +25,11 @@ import { Shield } from '@/components/ui/icons';
 
 function RevokedAccessScreen({
   owner,
+  previousShopId,
   onJoined,
 }: {
   owner: string;
+  previousShopId: string;
   onJoined: (shop: ShopContext) => void;
 }) {
   const { t } = useLanguage();
@@ -49,8 +51,10 @@ function RevokedAccessScreen({
         method: 'POST',
         body: JSON.stringify({ code: clean }),
       });
-      await clearBillingCache(owner);
-      useCartStore.getState().clearCart();
+      if (response.shop.shopId !== previousShopId) {
+        await clearBillingCache(owner);
+        useCartStore.getState().clearCart();
+      }
       onJoined(response.shop);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Could not join shop.'));
@@ -291,6 +295,7 @@ export function AuthProvider({ children }: { children: (signedIn: boolean) => Re
       {owner && shop?.status === 'revoked' ? (
         <RevokedAccessScreen
           owner={owner}
+          previousShopId={shop.shopId}
           onJoined={(nextShop) => persistShop(owner, nextShop)}
         />
       ) : (
