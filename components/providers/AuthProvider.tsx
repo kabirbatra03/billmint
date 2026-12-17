@@ -210,6 +210,13 @@ export function AuthProvider({ children }: { children: (signedIn: boolean) => Re
         }
       }
       const response = await api<{ shop: ShopContext }>('/api/shop/me');
+      const previousShopId =
+        (shopOwnerRef.current === owner ? shop?.shopId : undefined) ??
+        (cachedBillingSession()?.owner === owner ? cachedBillingSession()?.shop?.shopId : undefined);
+      if (previousShopId && previousShopId !== response.shop.shopId) {
+        await clearBillingCache(owner);
+        useCartStore.getState().clearCart();
+      }
       persistShop(owner, response.shop);
       return response.shop;
     } catch (err) {
