@@ -15,6 +15,14 @@ export async function POST(request: Request) {
       return apiError('Invalid pending invoice identifiers.');
     }
 
+    if (!access.permissions.canBill) {
+      const productRows = await db.query.products.findMany({
+        where: eq(products.ownerId, access.shopId),
+        with: { variants: true },
+      });
+      return Response.json({ products: productRows, confirmedInvoices: [] });
+    }
+
     const [productRows, confirmedInvoices] = await db.batch([
       db.query.products.findMany({
         where: eq(products.ownerId, access.shopId),
