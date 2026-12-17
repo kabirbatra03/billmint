@@ -58,6 +58,50 @@ export const verification = sqliteTable('verification', {
     .$onUpdate(() => new Date()),
 }, (table) => [index('verification_identifier_idx').on(table.identifier)]);
 
+export const shops = sqliteTable('shops', {
+  id: text('id').primaryKey(),
+  ownerUserId: text('owner_user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(authNow)
+    .$onUpdate(() => new Date()),
+}, (table) => [uniqueIndex('shops_owner_user_id_idx').on(table.ownerUserId)]);
+
+export const shopMembers = sqliteTable('shop_members', {
+  id: text('id').primaryKey(),
+  shopId: text('shop_id').notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  role: text('role', { enum: ['owner', 'staff'] }).notNull(),
+  canBill: integer('can_bill', { mode: 'boolean' }).notNull().default(false),
+  canInventory: integer('can_inventory', { mode: 'boolean' }).notNull().default(false),
+  status: text('status', { enum: ['active', 'revoked'] }).notNull().default('active'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(authNow)
+    .$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex('shop_members_user_id_idx').on(table.userId),
+  index('shop_members_shop_status_idx').on(table.shopId, table.status),
+]);
+
+export const shopInvites = sqliteTable('shop_invites', {
+  id: text('id').primaryKey(),
+  shopId: text('shop_id').notNull().references(() => shops.id, { onDelete: 'cascade' }),
+  code: text('code').notNull(),
+  canBill: integer('can_bill', { mode: 'boolean' }).notNull().default(true),
+  canInventory: integer('can_inventory', { mode: 'boolean' }).notNull().default(false),
+  createdByUserId: text('created_by_user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  usedByUserId: text('used_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+  usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+  revokedAt: integer('revoked_at', { mode: 'timestamp_ms' }),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(authNow),
+}, (table) => [
+  uniqueIndex('shop_invites_active_code_idx')
+    .on(table.code)
+    .where(sql`${table.usedAt} is null and ${table.revokedAt} is null`),
+  index('shop_invites_shop_idx').on(table.shopId),
+]);
+
 export const products = sqliteTable('products', {
   id: text('id').primaryKey(),
   ownerId: text('owner_id').notNull().default(''),
@@ -269,6 +313,9 @@ export type InvoiceItem = typeof invoiceItems.$inferSelect;
 export type NewInvoiceItem = typeof invoiceItems.$inferInsert;
 export type StockTransaction = typeof stockTransactions.$inferSelect;
 export type NewStockTransaction = typeof stockTransactions.$inferInsert;
+export type Shop = typeof shops.$inferSelect;
+export type ShopMember = typeof shopMembers.$inferSelect;
+export type ShopInvite = typeof shopInvites.$inferSelect;
 export type MarketplaceConnection = typeof marketplaceConnections.$inferSelect;
 export type MarketplaceSkuMapping = typeof marketplaceSkuMappings.$inferSelect;
 export type MarketplaceSyncJob = typeof marketplaceSyncJobs.$inferSelect;

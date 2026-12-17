@@ -109,17 +109,22 @@ function useResource<T>(path: `/api/${string}` | null, field: string, options?: 
 }
 
 function useCachedResource<K extends 'products' | 'customers' | 'profile'>(resource: K) {
-  const { owner, online } = useBillingSession();
+  const { owner, online, shop } = useBillingSession();
+  const allowed = shop?.status === 'active' && (
+    resource === 'products'
+      ? (shop.permissions.canBill || shop.permissions.canInventory)
+      : shop.permissions.canBill
+  );
   const { data, errors, unreachable, storageError } = useBillingSnapshot(owner);
   const refresh = useCallback(() => {
-    if (owner && online) void refreshBillingResource(owner, resource);
-  }, [owner, online, resource]);
+    if (owner && online && allowed) void refreshBillingResource(owner, resource);
+  }, [owner, online, allowed, resource]);
   useFocusEffect(refresh);
   const error = errors?.[resource] ?? storageError ?? (!online || unreachable ? 'No saved copy yet. Reconnect to load shop data.' : undefined);
   return {
     data: useMemo(() => resource === 'products' ? availableProducts(data) as BillingData[K] : data[resource], [data, resource]),
     error: data[resource] === undefined ? error : undefined,
-    loading: Boolean(owner && data[resource] === undefined && !error),
+    loading: Boolean(owner && allowed && data[resource] === undefined && !error),
     refresh,
   };
 }
@@ -150,9 +155,10 @@ export const useMarketplaceSyncJobs = () =>
   useResource<MarketplaceSyncJobItem[]>('/api/marketplaces/sync', 'jobs');
 
 export function useInvoices() {
-  const { owner } = useBillingSession();
+  const { owner, shop } = useBillingSession();
+  const canBill = Boolean(shop?.status === 'active' && shop.permissions.canBill);
   const { data } = useBillingSnapshot(owner);
-  const remote = useResource<InvoiceData[]>('/api/invoices', 'invoices', { syncedId: data.receipts[0]?.id });
+  const remote = useResource<InvoiceData[]>(canBill ? '/api/invoices' : null, 'invoices', { syncedId: data.receipts[0]?.id });
   const invoices = useMemo(() => {
     const local = [...data.receipts, ...data.pending.map((bill) => bill.invoice)];
     if (!local.length) return remote.data;

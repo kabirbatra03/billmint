@@ -6,7 +6,7 @@ import { gstinStateCode, gstStateName } from '@/lib/gst';
 import { isLocalInvoiceId, nanoid } from '@/lib/nanoid';
 import { invoiceTotals, productGstRate, roundMoney } from '@/lib/money';
 import { buildSyncJobStatements } from '@/lib/marketplace-sync';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 import { checkoutPayment } from '@/lib/udhaar';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
@@ -35,8 +35,8 @@ function isPercentage(value: unknown): value is number {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'billing');
+    if (access instanceof Response) return access;
 
     const { clientId, savedAt, customerId = null, items, discountPercent = 0, placeOfSupply, shopGstin, shopStateCode, paidAmount } = await readBody(request);
     if (clientId !== undefined && !isLocalInvoiceId(clientId)) {
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     return retryOnConflict(async () => {
       const invoiceId = clientId ?? nanoid();
       const ownedInvoice = () => db.query.invoices.findFirst({
-        where: and(eq(invoices.id, invoiceId), eq(invoices.ownerId, user.id)),
+        where: and(eq(invoices.id, invoiceId), eq(invoices.ownerId, access.shopId)),
         with: { customer: true, items: true },
       });
       if (clientId) {
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
         if (existing) return Response.json({ id: existing.id, invoiceNumber: existing.invoiceNumber, invoice: existing });
       }
       if (customerId !== null && !await db.query.customers.findFirst({
-        where: and(eq(customers.id, customerId), eq(customers.ownerId, user.id)),
+        where: and(eq(customers.id, customerId), eq(customers.ownerId, access.shopId)),
       })) {
         return apiError('Customer not found.', 404);
       }
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
         const found = await db.select({ product: products, variant: productVariants })
           .from(productVariants)
           .innerJoin(products, eq(products.id, productVariants.productId))
-          .where(and(inArray(productVariants.id, ids), eq(products.ownerId, user.id))).all();
+          .where(and(inArray(productVariants.id, ids), eq(products.ownerId, access.shopId))).all();
         for (const row of found) rows.set(row.variant.id, row);
       }
 
@@ -163,9 +163,9 @@ export async function POST(request: Request) {
 
       const sequence = (await db.select({
         last: sql<number>`coalesce(max(cast(substr(${invoices.invoiceNumber}, 5) as integer)), 0)`,
-      }).from(invoices).where(eq(invoices.ownerId, user.id)).get())?.last ?? 0;
+      }).from(invoices).where(eq(invoices.ownerId, access.shopId)).get())?.last ?? 0;
       const invoiceNumber = `INV-${String(sequence + 1).padStart(4, '0')}`;
-      const shop = savedShop ?? await db.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, user.id)).get();
+      const shop = savedShop ?? await db.select().from(shopTaxProfiles).where(eq(shopTaxProfiles.ownerId, access.shopId)).get();
       const supply = typeof placeOfSupply === 'string' ? placeOfSupply
         : savedShop && placeOfSupply === null ? null : shop?.stateCode ?? null;
 
@@ -175,7 +175,7 @@ export async function POST(request: Request) {
       }
       statements.push(db.insert(invoices).values({
         id: invoiceId,
-        ownerId: user.id,
+        ownerId: access.shopId,
         customerId,
         invoiceNumber,
         status: 'unsent',
@@ -189,7 +189,12 @@ export async function POST(request: Request) {
         placeOfSupply: supply,
         total,
         ...payment,
-        metadata: { discountPercent, discountAmount, paidAtCheckout: payment.paidAmount },
+        metadata: {
+          discountPercent,
+          discountAmount,
+          paidAtCheckout: payment.paidAmount,
+          createdByUserId: access.user.id,
+        },
       }));
       statements.push(...insertRows(db, invoiceItems, lineItems.map(({ taxRate, ...line }) => ({
         ...line,
@@ -201,18 +206,19 @@ export async function POST(request: Request) {
           .where(eq(productVariants.id, variantId)));
         statements.push(db.insert(stockTransactions).values({
           id: nanoid(),
-          ownerId: user.id,
+          ownerId: access.shopId,
           productVariantId: variantId,
           type: 'out',
           quantity: sold,
           referenceId: invoiceId,
+          metadata: { actorUserId: access.user.id },
         }));
       }
       if (changes.size) {
         statements.push(
           ...(await buildSyncJobStatements(
             db,
-            user.id,
+            access.shopId,
             [...changes].map(([variantId, { available, sold }]) => ({ variantId, stockQty: available - sold })),
             clientId ? 'offline_invoice' : 'checkout',
             now,
@@ -230,17 +236,17 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'billing');
+    if (access instanceof Response) return access;
 
     const rows = await db.query.invoices.findMany({
-      where: eq(invoices.ownerId, user.id),
+      where: eq(invoices.ownerId, access.shopId),
       orderBy: [desc(invoices.issueDate), desc(invoices.invoiceNumber)],
       with: { customer: true, items: true },
     });
 
     return Response.json({
-      invoices: rows.map((invoice) => invoice.customer?.ownerId === user.id
+      invoices: rows.map((invoice) => invoice.customer?.ownerId === access.shopId
         ? invoice : { ...invoice, customerId: null, customer: null }),
     });
   } catch (error) {

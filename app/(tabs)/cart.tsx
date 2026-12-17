@@ -7,6 +7,7 @@ import { useCartStore } from '@/store/cartStore';
 import { formatCurrency } from '@/constants/catalog';
 import { Search, QrCode, Plus, Minus, X } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
+import { useShopPermissions } from '@/lib/billing-session';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function ActionButton({
@@ -38,7 +39,23 @@ export default function CartScreen() {
   const { t } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { permissions } = useShopPermissions();
   const { items, subtotal, total, updateQuantity, removeItem } = useCartStore();
+
+  if (!permissions.canBill) {
+    return (
+      <ScreenWrapper className="bg-background">
+        <View className="px-4 py-8">
+          <View className="bg-card border border-border rounded-2xl p-5 gap-2">
+            <Text className="text-base font-semibold text-foreground">{t('Billing access required')}</Text>
+            <Text className="text-sm text-muted-foreground">
+              {t('Ask your shop owner to enable Billing permission for your account.')}
+            </Text>
+          </View>
+        </View>
+      </ScreenWrapper>
+    );
+  }
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const productCount = items.length;

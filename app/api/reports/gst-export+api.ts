@@ -3,12 +3,12 @@ import { db } from '@/db/client';
 import { customers, invoiceItems, invoices } from '@/db/schema';
 import { apiError, serverError } from '@/lib/api-server';
 import { gstExportRange, type GstExportInvoice } from '@/lib/gst-export';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const range = gstExportRange(new URL(request.url).searchParams);
     if (!range) return apiError('Choose a valid month or an inclusive start and end date.');
@@ -26,10 +26,10 @@ export async function GET(request: Request) {
       customer: { name: customers.name, phone: customers.phone, email: customers.email, address: customers.address },
       item: { id: invoiceItems.id, total: invoiceItems.total, metadata: invoiceItems.metadata },
     }).from(invoices)
-      .leftJoin(customers, and(eq(customers.id, invoices.customerId), eq(customers.ownerId, user.id)))
+      .leftJoin(customers, and(eq(customers.id, invoices.customerId), eq(customers.ownerId, access.shopId)))
       .leftJoin(invoiceItems, eq(invoiceItems.invoiceId, invoices.id))
       .where(and(
-        eq(invoices.ownerId, user.id),
+        eq(invoices.ownerId, access.shopId),
         ne(invoices.status, 'cancelled'),
         gte(invoices.issueDate, range.start),
         lt(invoices.issueDate, range.end),

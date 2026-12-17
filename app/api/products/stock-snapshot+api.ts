@@ -3,12 +3,12 @@ import { db } from '@/db/client';
 import { invoices, products } from '@/db/schema';
 import { apiError, readBody, serverError } from '@/lib/api-server';
 import { isLocalInvoiceId } from '@/lib/nanoid';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 
 export async function POST(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'billing_or_inventory');
+    if (access instanceof Response) return access;
 
     const { pendingIds } = await readBody(request);
     if (!Array.isArray(pendingIds) || !pendingIds.every(isLocalInvoiceId)) {
@@ -17,11 +17,11 @@ export async function POST(request: Request) {
 
     const [productRows, confirmedInvoices] = await db.batch([
       db.query.products.findMany({
-        where: eq(products.ownerId, user.id),
+        where: eq(products.ownerId, access.shopId),
         with: { variants: true },
       }),
       db.query.invoices.findMany({
-        where: and(eq(invoices.ownerId, user.id),
+        where: and(eq(invoices.ownerId, access.shopId),
           sql`${invoices.id} in (select value from json_each(${JSON.stringify(pendingIds)}))`),
         with: { customer: true, items: true },
       }),

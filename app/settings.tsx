@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { LanguagePicker } from '@/components/LanguagePicker';
+import { ShopTeamSettings } from '@/components/ShopTeamSettings';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { languages } from '@/lib/i18n';
 import { api } from '@/lib/api';
@@ -35,6 +36,7 @@ const themeDots = ['#0d9488', '#059669', '#f97316'];
 function ProfileCard() {
   const { t } = useLanguage();
   const { data: session } = useSession();
+  const { shop } = useBillingSession();
   const name = session?.user.name ?? t('Merchant');
   return (
     <Pressable className="flex-row items-center gap-4 bg-card border border-border rounded-2xl p-4 active:opacity-90">
@@ -42,10 +44,10 @@ function ProfileCard() {
         <Text className="text-primary-foreground text-xl font-bold">{name.charAt(0).toUpperCase()}</Text>
       </View>
       <View className="flex-1 gap-0.5">
-        <Text className="text-base font-semibold text-foreground">{name}</Text>
+        <Text className="text-base font-semibold text-foreground">{shop?.shopName ?? name}</Text>
         <Text className="text-sm text-muted-foreground">{session?.user.email}</Text>
       </View>
-      <ChevronRight size={20} color="#64748b" />
+      <Badge variant="success">{shop?.role === 'staff' ? t('Staff') : t('Owner')}</Badge>
     </Pressable>
   );
 }
@@ -260,7 +262,7 @@ function ToggleRow({
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { owner } = useBillingSession();
+  const { owner, shop } = useBillingSession();
   const { language, t } = useLanguage();
   const [showLanguages, setShowLanguages] = useState(false);
   const closeLanguages = () => setShowLanguages(false);
@@ -287,12 +289,34 @@ export default function SettingsScreen() {
     }
   };
 
+  if (shop && !shop.permissions.canManageShop) {
+    return (
+      <ScreenWrapper>
+        <Header title={t('Settings')} />
+        <View className="px-4 py-8 gap-4">
+          <View className="bg-card border border-border rounded-2xl p-5 gap-2">
+            <Text className="text-base font-semibold text-foreground">{t('Owner access required')}</Text>
+            <Text className="text-sm text-muted-foreground">
+              {t('Only the shop owner can view or change shop settings.')}
+            </Text>
+          </View>
+          <Button variant="danger" size="lg" loading={signingOut} onPress={handleSignOut}>
+            {t('Sign Out')}
+          </Button>
+        </View>
+      </ScreenWrapper>
+    );
+  }
+
   return (
     <ScreenWrapper>
       <Header title={t('Settings')} />
 
       <View className="gap-4 px-4 pb-8">
         <ProfileCard />
+
+        <SectionTitle>{t('Team & Staff')}</SectionTitle>
+        <ShopTeamSettings />
 
         <SectionTitle>{t('Shop GST details')}</SectionTitle>
         <ShopGstSettings />

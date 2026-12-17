@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Home, Stock, Scan, Cart, More } from '@/components/ui/icons';
 import { colors } from '@/constants/colors';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useShopPermissions } from '@/lib/billing-session';
 
 function TabBarIcon({
   name,
@@ -31,12 +32,16 @@ function TabBarIcon({
 function CustomTabBar({ state, descriptors, navigation }: any) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { permissions } = useShopPermissions();
   return (
     <View
       className="flex-row items-end justify-between bg-card px-2 pt-2 border-t border-border"
       style={{ paddingBottom: insets.bottom + 12 }}
     >
       {state.routes.map((route: any, index: number) => {
+        if (route.name === 'stock' && !permissions.canInventory) return null;
+        if (route.name === 'cart' && !permissions.canBill) return null;
+        if (route.name === 'scan' && !permissions.canBill && !permissions.canInventory) return null;
         const { options } = descriptors[route.key];
         const label = options.title ?? route.name;
         const isFocused = state.index === index;

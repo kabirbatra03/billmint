@@ -114,9 +114,25 @@ export default function ReportsScreen() {
   }));
   const { period, date } = selection;
   const currentPeriod = salesPeriodKey(period);
-  const { owner, online } = useBillingSession();
+  const { owner, online, shop } = useBillingSession();
   const { data, error, loading, refresh } = useSalesReport(period, date);
   const offlineMessage = salesReportOfflineMessage(online, data);
+
+  if (shop && !shop.permissions.canViewReports) {
+    return (
+      <ScreenWrapper>
+        <Header title={t('Sales Reports')} />
+        <View className="px-4 py-8">
+          <Card className="gap-2">
+            <Text className="text-base font-semibold text-foreground">{t('Owner access required')}</Text>
+            <Text className="text-sm text-muted-foreground">
+              {t('Only the shop owner can view sales reports.')}
+            </Text>
+          </Card>
+        </View>
+      </ScreenWrapper>
+    );
+  }
 
   return (
     <ScreenWrapper>

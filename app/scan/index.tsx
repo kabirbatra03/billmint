@@ -8,7 +8,7 @@ import { OfflineBillingBanner } from '@/components/OfflineBillingBanner';
 import { Button } from '@/components/ui/Button';
 import { Barcode, Camera, Close } from '@/components/ui/icons';
 import { api } from '@/lib/api';
-import { useBillingSession } from '@/lib/billing-session';
+import { useBillingSession, useShopPermissions } from '@/lib/billing-session';
 import { captureProductPhoto } from '@/lib/capture-product-photo';
 import { photoMatchCartLine } from '@/lib/catalog';
 import { useProducts, type CatalogProduct } from '@/lib/merchant-data';
@@ -60,6 +60,7 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  const { permissions: shopPermissions } = useShopPermissions();
   const [permission, requestPermission] = useCameraPermissions();
   const { data: products } = useProducts();
   const camera = useRef<CameraView>(null);
@@ -147,6 +148,10 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
   }
 
   function billMatch(match: PhotoMatch) {
+    if (!shopPermissions.canBill && shopPermissions.canInventory) {
+      router.push({ pathname: '/inventory/edit', params: { id: match.id } } as any);
+      return;
+    }
     void run(async (signal) => {
       const { product } = await api<{ product: CatalogProduct }>(`/api/products/${encodeURIComponent(match.id)}`, {
         headers, signal, cache: 'no-store',
@@ -253,7 +258,9 @@ function PhotoScanner({ owner, productId, inventoryPhoto, onClose, onBarcode }: 
                       </View>
                     </Pressable>
                   ))}
-                  <Button disabled={busy} onPress={usePhoto}>{t('Add as new item')}</Button>
+                  {shopPermissions.canInventory && (
+                    <Button disabled={busy} onPress={usePhoto}>{t('Add as new item')}</Button>
+                  )}
                 </>
               ) : busy ? (
                 <Text accessibilityLiveRegion="polite" className="text-white text-center">{t('Looking for items in your shop…')}</Text>

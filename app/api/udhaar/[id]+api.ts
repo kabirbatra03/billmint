@@ -4,7 +4,7 @@ import { customers, invoices, shopTaxProfiles, udhaarRepayments } from '@/db/sch
 import { apiError, readBody, serverError } from '@/lib/api-server';
 import { roundMoney } from '@/lib/money';
 import { nanoid } from '@/lib/nanoid';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 import { isMoneyAmount } from '@/lib/udhaar';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 
@@ -35,27 +35,27 @@ function totalDue(rows: { balanceDue: number }[]) {
 
 export async function GET(request: Request, { id }: { id: string }) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'billing');
+    if (access instanceof Response) return access;
 
     const [[customer], outstanding, repayments, [tax]] = await db.batch([
       db.select({ id: customers.id, name: customers.name, phone: customers.phone })
-        .from(customers).where(customerScope(user.id, id)).limit(1),
-      outstandingInvoices(user.id, id),
+        .from(customers).where(customerScope(access.shopId, id)).limit(1),
+      outstandingInvoices(access.shopId, id),
       db.select({
         id: udhaarRepayments.id, amount: udhaarRepayments.amount, createdAt: udhaarRepayments.createdAt,
       }).from(udhaarRepayments)
-        .where(and(eq(udhaarRepayments.ownerId, user.id), eq(udhaarRepayments.customerId, id)))
+        .where(and(eq(udhaarRepayments.ownerId, access.shopId), eq(udhaarRepayments.customerId, id)))
         .orderBy(desc(udhaarRepayments.createdAt), desc(udhaarRepayments.id)),
       db.select({ gstin: shopTaxProfiles.gstin }).from(shopTaxProfiles)
-        .where(eq(shopTaxProfiles.ownerId, user.id)).limit(1),
+        .where(eq(shopTaxProfiles.ownerId, access.shopId)).limit(1),
     ]);
     if (!customer) return apiError('Customer not found.', 404);
 
     return Response.json({
       ledger: {
         customer, invoices: outstanding, balanceDue: totalDue(outstanding), repayments,
-        shop: { name: user.name, gstin: tax?.gstin ?? null },
+        shop: { name: access.shop.name, gstin: tax?.gstin ?? null },
       },
     });
   } catch (error) {
@@ -65,23 +65,23 @@ export async function GET(request: Request, { id }: { id: string }) {
 
 export async function POST(request: Request, { id }: { id: string }) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'billing');
+    if (access instanceof Response) return access;
     const { amount } = await readBody(request);
     if (!isMoneyAmount(amount) || amount <= 0) return apiError('Enter a repayment amount greater than zero.');
 
     return retryOnConflict(async () => {
-      if (!await db.select({ id: customers.id }).from(customers).where(customerScope(user.id, id)).get()) {
+      if (!await db.select({ id: customers.id }).from(customers).where(customerScope(access.shopId, id)).get()) {
         return apiError('Customer not found.', 404);
       }
-      const outstanding = await outstandingInvoices(user.id, id);
+      const outstanding = await outstandingInvoices(access.shopId, id);
       const balanceDue = totalDue(outstanding);
       if (amount > balanceDue) return apiError('Repayment exceeds the current udhaar balance.', 409);
 
       const now = new Date();
       // Oldest-first allocation is only right if no invoice was added, paid or changed since the read.
       const statements: Statement[] = [guard(db, sql`(select count(*) from ${invoices}
-        where ${outstandingScope(user.id, id)}) = ${outstanding.length}`)];
+        where ${outstandingScope(access.shopId, id)}) = ${outstanding.length}`)];
       for (const invoice of outstanding) {
         statements.push(guard(db, sql`(select ${invoices.balanceDue} from ${invoices}
           where ${invoices.id} = ${invoice.id}) = ${invoice.balanceDue}`));
@@ -94,11 +94,11 @@ export async function POST(request: Request, { id }: { id: string }) {
           paidAmount: roundMoney(invoice.paidAmount + applied),
           balanceDue: roundMoney(invoice.balanceDue - applied),
           updatedAt: now,
-        }).where(and(outstandingScope(user.id, id), eq(invoices.id, invoice.id))));
+        }).where(and(outstandingScope(access.shopId, id), eq(invoices.id, invoice.id))));
         remaining = roundMoney(remaining - applied);
       }
       const repayment = { id: nanoid(), amount, createdAt: now };
-      statements.push(db.insert(udhaarRepayments).values({ ...repayment, ownerId: user.id, customerId: id }));
+      statements.push(db.insert(udhaarRepayments).values({ ...repayment, ownerId: access.shopId, customerId: id }));
       await runBatch(db, statements);
       return Response.json({ repayment, balanceDue: roundMoney(balanceDue - amount) }, { status: 201 });
     });

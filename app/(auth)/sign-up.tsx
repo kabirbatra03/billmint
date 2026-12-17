@@ -11,8 +11,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { signUp } from '@/lib/auth';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { User, Lock, Eye, EyeOff } from '@/components/ui/icons';
+import { User, Lock, Eye, EyeOff, Users } from '@/components/ui/icons';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { isJoinCode, normalizeJoinCode, setPendingJoinCode } from '@/lib/shop-access';
 
 function PasswordInput({
   value,
@@ -49,6 +50,7 @@ export default function SignUpScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [joinCode, setJoinCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,9 +67,15 @@ export default function SignUpScreen() {
       setError(t('Password must be at least 8 characters.'));
       return;
     }
+    const cleanJoinCode = normalizeJoinCode(joinCode);
+    if (cleanJoinCode && !isJoinCode(cleanJoinCode)) {
+      setError(t('Enter a valid 6-digit join code.'));
+      return;
+    }
 
     setLoading(true);
     setError(null);
+    setPendingJoinCode(cleanJoinCode || null);
     try {
       const result = await signUp.email({
         name: name.trim(),
@@ -75,9 +83,11 @@ export default function SignUpScreen() {
         password,
       });
       if (result.error) {
+        setPendingJoinCode(null);
         setError(result.error.message ?? t('Could not create account. Please try again.'));
       }
     } catch (err: any) {
+      setPendingJoinCode(null);
       setError(err?.message ?? t('Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
@@ -133,6 +143,15 @@ export default function SignUpScreen() {
                 placeholder={t('Confirm password')}
               />
             </View>
+            <Input
+              label={t('Shop Join Code (Optional)')}
+              placeholder={t('6-digit code from shop owner')}
+              value={joinCode}
+              onChangeText={(value) => setJoinCode(normalizeJoinCode(value))}
+              keyboardType="number-pad"
+              maxLength={6}
+              leftIcon={<Users size={20} color="#64748b" />}
+            />
 
             {error && (
               <Text className="text-sm text-destructive text-center">{error}</Text>

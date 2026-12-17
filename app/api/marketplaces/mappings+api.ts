@@ -15,12 +15,12 @@ import {
   normalizeExternalSku,
 } from '@/lib/marketplace-sync';
 import { nanoid } from '@/lib/nanoid';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const rows = await db
       .select({
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       .from(marketplaceSkuMappings)
       .innerJoin(productVariants, eq(productVariants.id, marketplaceSkuMappings.productVariantId))
       .innerJoin(products, eq(products.id, productVariants.productId))
-      .where(and(eq(marketplaceSkuMappings.ownerId, user.id), eq(products.ownerId, user.id)))
+      .where(and(eq(marketplaceSkuMappings.ownerId, access.shopId), eq(products.ownerId, access.shopId)))
       .orderBy(asc(products.name), asc(productVariants.name), asc(marketplaceSkuMappings.marketplace))
       .all();
 
@@ -60,8 +60,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const body = await readBody(request);
     if (!isMarketplace(body.marketplace)) {
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
         })
         .from(productVariants)
         .innerJoin(products, eq(products.id, productVariants.productId))
-        .where(and(eq(productVariants.id, productVariantId), eq(products.ownerId, user.id)))
+        .where(and(eq(productVariants.id, productVariantId), eq(products.ownerId, access.shopId)))
         .get();
 
       if (!ownedVariant) {
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
         .from(marketplaceSkuMappings)
         .where(
           and(
-            eq(marketplaceSkuMappings.ownerId, user.id),
+            eq(marketplaceSkuMappings.ownerId, access.shopId),
             eq(marketplaceSkuMappings.marketplace, marketplace),
             eq(marketplaceSkuMappings.externalSku, externalSku),
             ne(marketplaceSkuMappings.productVariantId, productVariantId),
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
         .from(marketplaceSkuMappings)
         .where(
           and(
-            eq(marketplaceSkuMappings.ownerId, user.id),
+            eq(marketplaceSkuMappings.ownerId, access.shopId),
             eq(marketplaceSkuMappings.marketplace, marketplace),
             eq(marketplaceSkuMappings.productVariantId, productVariantId),
           ),
@@ -131,7 +131,7 @@ export async function POST(request: Request) {
         .from(marketplaceConnections)
         .where(
           and(
-            eq(marketplaceConnections.ownerId, user.id),
+            eq(marketplaceConnections.ownerId, access.shopId),
             eq(marketplaceConnections.marketplace, marketplace),
           ),
         )
@@ -152,7 +152,7 @@ export async function POST(request: Request) {
             .where(
               and(
                 eq(marketplaceSkuMappings.id, existing.id),
-                eq(marketplaceSkuMappings.ownerId, user.id),
+                eq(marketplaceSkuMappings.ownerId, access.shopId),
               ),
             ),
         );
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
         statements.push(
           db.insert(marketplaceSkuMappings).values({
             id: mappingId,
-            ownerId: user.id,
+            ownerId: access.shopId,
             marketplace,
             productVariantId,
             externalSku,
@@ -177,7 +177,7 @@ export async function POST(request: Request) {
             .insert(marketplaceSyncJobs)
             .values({
               id: nanoid(),
-              ownerId: user.id,
+              ownerId: access.shopId,
               marketplace,
               productVariantId,
               externalSku,

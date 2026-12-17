@@ -17,12 +17,12 @@ import {
   parseMarketplaceStockCsv,
 } from '@/lib/marketplace-sync';
 import { nanoid } from '@/lib/nanoid';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const params = new URL(request.url).searchParams;
     const marketplace = params.get('marketplace');
@@ -47,9 +47,9 @@ export async function GET(request: Request) {
       .innerJoin(products, eq(products.id, productVariants.productId))
       .where(
         and(
-          eq(marketplaceSkuMappings.ownerId, user.id),
+          eq(marketplaceSkuMappings.ownerId, access.shopId),
           eq(marketplaceSkuMappings.marketplace, marketplace),
-          eq(products.ownerId, user.id),
+          eq(products.ownerId, access.shopId),
         ),
       )
       .orderBy(asc(products.name), asc(productVariants.name))
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
       .from(marketplaceConnections)
       .where(
         and(
-          eq(marketplaceConnections.ownerId, user.id),
+          eq(marketplaceConnections.ownerId, access.shopId),
           eq(marketplaceConnections.marketplace, marketplace),
         ),
       )
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
           .insert(marketplaceSyncJobs)
           .values({
             id: nanoid(),
-            ownerId: user.id,
+            ownerId: access.shopId,
             marketplace,
             productVariantId: row.productVariantId,
             externalSku: row.externalSku,
@@ -133,7 +133,7 @@ export async function GET(request: Request) {
           .insert(marketplaceConnections)
           .values({
             id: nanoid(),
-            ownerId: user.id,
+            ownerId: access.shopId,
             marketplace,
             mode: 'csv',
             enabled: true,
@@ -167,8 +167,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const body = await readBody(request);
     if (!isMarketplace(body.marketplace)) {
@@ -195,7 +195,7 @@ export async function POST(request: Request) {
         })
         .from(productVariants)
         .innerJoin(products, eq(products.id, productVariants.productId))
-        .where(eq(products.ownerId, user.id))
+        .where(eq(products.ownerId, access.shopId))
         .all();
 
       const variantById = new Map(ownedVariants.map(({ variant }) => [variant.id, variant]));
@@ -206,7 +206,7 @@ export async function POST(request: Request) {
         .from(marketplaceSkuMappings)
         .where(
           and(
-            eq(marketplaceSkuMappings.ownerId, user.id),
+            eq(marketplaceSkuMappings.ownerId, access.shopId),
             eq(marketplaceSkuMappings.marketplace, marketplace),
           ),
         )
@@ -250,7 +250,7 @@ export async function POST(request: Request) {
           if (variant && !mappingByVariantId.has(variant.id)) {
             const newMapping = {
               id: nanoid(),
-              ownerId: user.id,
+              ownerId: access.shopId,
               marketplace,
               productVariantId: variant.id,
               externalSku: row.externalSku,
@@ -292,7 +292,7 @@ export async function POST(request: Request) {
           statements.push(
             db.insert(stockTransactions).values({
               id: nanoid(),
-              ownerId: user.id,
+              ownerId: access.shopId,
               productVariantId: variant.id,
               type: 'adjustment',
               quantity: row.quantity - previousQty,
@@ -309,7 +309,7 @@ export async function POST(request: Request) {
             .insert(marketplaceSyncJobs)
             .values({
               id: nanoid(),
-              ownerId: user.id,
+              ownerId: access.shopId,
               marketplace,
               productVariantId: variant.id,
               externalSku: mapping.externalSku,
@@ -353,7 +353,7 @@ export async function POST(request: Request) {
         statements.push(
           ...(await buildSyncJobStatements(
             db,
-            user.id,
+            access.shopId,
             [...changedVariants].map(([variantId, stockQty]) => ({ variantId, stockQty })),
             'csv_import',
             now,
