@@ -66,6 +66,7 @@ function RevokedAccessScreen({
   const handleSignOut = async () => {
     setSigningOutNow(true);
     try {
+      await clearBillingCache(owner);
       await allowBillingSignOut(owner, async () => {
         const result = await signOut();
         if (result.error) throw new Error(result.error.message ?? t('Could not sign out.'));
