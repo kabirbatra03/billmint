@@ -5,6 +5,7 @@ import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '
 import { nanoid } from '@/lib/nanoid';
 import { isProductPhoto } from '@/lib/product-vision';
 import { requireShopAccess } from '@/lib/session-server';
+import { redactProductCosts } from '@/lib/shop-access';
 import { and, eq } from 'drizzle-orm';
 
 export async function GET(request: Request) {
@@ -16,7 +17,9 @@ export async function GET(request: Request) {
       where: eq(products.ownerId, access.shopId),
       with: { variants: true },
     });
-    return Response.json({ products: rows });
+    return Response.json({
+      products: rows.map((row) => redactProductCosts(row, access.permissions)),
+    });
   } catch (error) {
     return serverError(error);
   }

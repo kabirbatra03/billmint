@@ -5,6 +5,7 @@ import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '
 import { nanoid } from '@/lib/nanoid';
 import { buildSyncJobStatements } from '@/lib/marketplace-sync';
 import { requireShopAccess } from '@/lib/session-server';
+import { redactProductCosts } from '@/lib/shop-access';
 import { and, eq, sql } from 'drizzle-orm';
 
 export async function GET(request: Request, { id }: { id: string }) {
@@ -16,7 +17,9 @@ export async function GET(request: Request, { id }: { id: string }) {
       where: and(eq(products.ownerId, access.shopId), eq(products.id, id)),
       with: { variants: true },
     });
-    return product ? Response.json({ product }) : apiError('Product not found.', 404);
+    return product
+      ? Response.json({ product: redactProductCosts(product, access.permissions) })
+      : apiError('Product not found.', 404);
   } catch (error) {
     return serverError(error);
   }

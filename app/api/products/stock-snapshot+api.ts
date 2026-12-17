@@ -4,6 +4,7 @@ import { invoices, products } from '@/db/schema';
 import { apiError, readBody, serverError } from '@/lib/api-server';
 import { isLocalInvoiceId } from '@/lib/nanoid';
 import { requireShopAccess } from '@/lib/session-server';
+import { redactProductCosts } from '@/lib/shop-access';
 
 export async function POST(request: Request) {
   try {
@@ -34,7 +35,10 @@ export async function POST(request: Request) {
         with: { customer: true, items: true },
       }),
     ]);
-    const snapshot = { products: productRows, confirmedInvoices };
+    const snapshot = {
+      products: productRows.map((row) => redactProductCosts(row, access.permissions)),
+      confirmedInvoices,
+    };
     return Response.json(snapshot);
   } catch (error) {
     return serverError(error);

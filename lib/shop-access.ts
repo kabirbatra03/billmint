@@ -125,6 +125,18 @@ export function generateJoinCode(): string {
   return String(num);
 }
 
+export function redactProductCosts<
+  V extends { cost: number },
+  P extends { costPrice: number; variants?: V[] },
+>(product: P, permissions: ShopPermissions): P {
+  if (permissions.canViewReports || permissions.canInventory) return product;
+  return {
+    ...product,
+    costPrice: 0,
+    ...(product.variants ? { variants: product.variants.map((v) => ({ ...v, cost: 0 })) } : {}),
+  };
+}
+
 let pendingJoinCode: string | null = null;
 
 export function setPendingJoinCode(code: string | null) {
