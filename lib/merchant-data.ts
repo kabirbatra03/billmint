@@ -160,6 +160,7 @@ export function useInvoices() {
   const { data } = useBillingSnapshot(owner);
   const remote = useResource<InvoiceData[]>(canBill ? '/api/invoices' : null, 'invoices', { syncedId: data.receipts[0]?.id });
   const invoices = useMemo(() => {
+    if (!canBill) return [];
     const local = [...data.receipts, ...data.pending.map((bill) => bill.invoice)];
     if (!local.length) return remote.data;
     const merged = new Map(local.map((bill) => [bill.id, bill]));
@@ -167,7 +168,7 @@ export function useInvoices() {
       if (!merged.get(invoice.id)?.pendingSync) merged.set(invoice.id, invoice);
     }
     return [...merged.values()].sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.invoiceNumber.localeCompare(a.invoiceNumber));
-  }, [data, remote.data]);
+  }, [canBill, data, remote.data]);
   return { ...remote, data: invoices, error: invoices ? undefined : remote.error };
 }
 
@@ -180,10 +181,11 @@ export function useProduct(id?: string) {
 }
 
 export function useInvoice(id?: string) {
-  const { owner } = useBillingSession();
+  const { owner, shop } = useBillingSession();
+  const canBill = Boolean(shop?.status === 'active' && shop.permissions.canBill);
   const { data } = useBillingSnapshot(owner);
-  const pending = data.pending.find((bill) => bill.invoice.id === id)?.invoice;
-  const receipt = data.receipts.find((bill) => bill.id === id);
-  const remote = useResource<InvoiceData>(id && !pending ? `/api/invoices/${encodeURIComponent(id)}` : null, 'invoice');
-  return { ...remote, data: pending ?? remote.data ?? receipt };
+  const pending = canBill ? data.pending.find((bill) => bill.invoice.id === id)?.invoice : undefined;
+  const receipt = canBill ? data.receipts.find((bill) => bill.id === id) : undefined;
+  const remote = useResource<InvoiceData>(canBill && id && !pending ? `/api/invoices/${encodeURIComponent(id)}` : null, 'invoice');
+  return { ...remote, data: canBill ? (pending ?? remote.data ?? receipt) : undefined };
 }
