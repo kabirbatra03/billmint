@@ -393,7 +393,6 @@ export function ShopTeamSettings() {
                   setJoinError(undefined);
                 }}
                 keyboardType="number-pad"
-                maxLength={6}
                 error={joinError ?? joinCodeError}
               />
               <Button onPress={handleJoinShop} loading={joiningShop} disabled={!joinCode.trim()}>

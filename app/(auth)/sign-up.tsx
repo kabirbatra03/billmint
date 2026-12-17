@@ -149,7 +149,6 @@ export default function SignUpScreen() {
               value={joinCode}
               onChangeText={(value) => setJoinCode(normalizeJoinCode(value))}
               keyboardType="number-pad"
-              maxLength={6}
               leftIcon={<Users size={20} color="#64748b" />}
             />
 

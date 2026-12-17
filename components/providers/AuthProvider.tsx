@@ -94,7 +94,6 @@ function RevokedAccessScreen({
             value={code}
             onChangeText={(value) => setCode(normalizeJoinCode(value))}
             keyboardType="number-pad"
-            maxLength={6}
             error={error || undefined}
           />
         </View>

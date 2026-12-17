@@ -106,7 +106,7 @@ export function hasShopPermission(
 
 export function normalizeJoinCode(value: unknown): string {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\s-]+/g, '').trim();
+  return value.replace(/\D+/g, '').slice(0, 6);
 }
 
 export function isJoinCode(value: string): boolean {
