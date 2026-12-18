@@ -11,7 +11,7 @@ import {
 import { api } from '@/lib/api';
 import { signOut, useSession } from '@/lib/auth';
 import { useBillingSession } from '@/lib/billing-session';
-import { cacheBillingSession, clearBillingCache } from '@/lib/offline-billing';
+import { allowBillingSignOut, cacheBillingSession, clearBillingCache } from '@/lib/offline-billing';
 import { useCartStore } from '@/store/cartStore';
 
 export function DeleteAccountSection() {
@@ -31,15 +31,22 @@ export function DeleteAccountSection() {
     setDeleting(true);
     setError(undefined);
     try {
-      await api<AccountDeletionResult>('/api/account/delete', {
-        method: 'POST',
-        body: JSON.stringify({ confirmation: confirmText.trim() }),
-        headers: owner ? { 'X-BillMint-Owner': owner } : undefined,
-      });
+      const requestDelete = () =>
+        api<AccountDeletionResult>('/api/account/delete', {
+          method: 'POST',
+          body: JSON.stringify({ confirmation: confirmText.trim() }),
+          headers: owner ? { 'X-BillMint-Owner': owner } : undefined,
+        });
+
+      if (isStaff && shop?.status !== 'revoked' && owner) {
+        await allowBillingSignOut(owner, requestDelete);
+      } else {
+        await requestDelete();
+        cacheBillingSession(null);
+      }
       if (owner) {
         await clearBillingCache(owner).catch(() => undefined);
       }
-      cacheBillingSession(null);
       useCartStore.getState().clearCart();
       await signOut().catch(() => undefined);
       await refetch().catch(() => undefined);
