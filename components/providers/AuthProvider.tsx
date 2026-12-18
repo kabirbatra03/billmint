@@ -22,6 +22,7 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Shield } from '@/components/ui/icons';
+import { DeleteAccountSection } from '@/components/DeleteAccountSection';
 
 function RevokedAccessScreen({
   owner,
@@ -79,7 +80,7 @@ function RevokedAccessScreen({
   };
 
   return (
-    <ScreenWrapper className="justify-center px-6">
+    <ScreenWrapper contentClassName="flex-grow justify-center px-6 py-8 gap-4">
       <Card className="p-6 items-center">
         <View className="w-14 h-14 rounded-2xl bg-red-50 items-center justify-center mb-4">
           <Shield size={28} color="#dc2626" />
@@ -121,6 +122,8 @@ function RevokedAccessScreen({
           {signingOutNow ? t('Signing out...') : t('Sign Out')}
         </Button>
       </Card>
+
+      <DeleteAccountSection />
     </ScreenWrapper>
   );
 }
