@@ -126,7 +126,7 @@ const menuItems: MenuItem[] = [
     route: '/settings',
     iconBg: '#f1f5f9',
     iconColor: '#64748b',
-    visible: (p) => p.canManageShop,
+    visible: () => true,
   },
   {
     icon: Star,
@@ -154,8 +154,7 @@ function ProfileCard() {
 
   return (
     <Pressable
-      onPress={permissions.canManageShop ? () => router.push('/settings') : undefined}
-      disabled={!permissions.canManageShop}
+      onPress={() => router.push('/settings')}
       className="flex-row items-center gap-4 bg-card border border-border rounded-2xl p-4 active:opacity-90"
     >
       <View className="w-14 h-14 rounded-full bg-primary items-center justify-center">
@@ -168,7 +167,7 @@ function ProfileCard() {
           <Badge variant={shop?.role === 'staff' ? 'secondary' : 'success'}>{roleLabel}</Badge>
         </View>
       </View>
-      {permissions.canManageShop && <ChevronRight size={20} color={colors.light.mutedForeground} />}
+      <ChevronRight size={20} color={colors.light.mutedForeground} />
     </Pressable>
   );
 }

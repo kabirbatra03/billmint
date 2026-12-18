@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Input } from '@/components/ui/Input';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { ShopTeamSettings } from '@/components/ShopTeamSettings';
+import { DeleteAccountSection } from '@/components/DeleteAccountSection';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { languages } from '@/lib/i18n';
 import { api } from '@/lib/api';
@@ -293,13 +294,17 @@ export default function SettingsScreen() {
     return (
       <ScreenWrapper>
         <Header title={t('Settings')} />
-        <View className="px-4 py-8 gap-4">
+        <View className="px-4 pb-8 gap-4">
+          <ProfileCard />
           <View className="bg-card border border-border rounded-2xl p-5 gap-2">
             <Text className="text-base font-semibold text-foreground">{t('Owner access required')}</Text>
             <Text className="text-sm text-muted-foreground">
               {t('Only the shop owner can view or change shop settings.')}
             </Text>
           </View>
+          <SectionTitle>{t('Delete Account')}</SectionTitle>
+          <DeleteAccountSection />
+          {signOutError && <Text className="text-destructive text-sm">{signOutError}</Text>}
           <Button variant="danger" size="lg" loading={signingOut} onPress={handleSignOut}>
             {t('Sign Out')}
           </Button>
@@ -413,6 +418,9 @@ export default function SettingsScreen() {
             onPress={() => alert(t('Support coming soon.'))}
           />
         </View>
+
+        <SectionTitle>{t('Delete Account')}</SectionTitle>
+        <DeleteAccountSection />
 
         {signOutError && <Text className="text-destructive">{signOutError}</Text>}
         <Button
