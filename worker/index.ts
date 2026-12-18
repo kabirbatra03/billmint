@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import * as accountDelete from '@/app/api/account/delete+api';
 import * as auth from '@/app/api/auth/[...auth]+api';
 import * as customers from '@/app/api/customers+api';
 import * as health from '@/app/api/health+api';
@@ -33,6 +34,7 @@ type RouteHandler = (request: Request, params: Record<string, string>) => Respon
 // Mirrors the Expo Router `app/api/**/+api.ts` files. Static paths come before
 // `:id` so `/api/products/match` is not read as a product id.
 const routes: [string, Record<string, unknown>][] = [
+  ['/api/account/delete', accountDelete],
   ['/api/auth/*', auth],
   ['/api/health', health],
   ['/api/customers', customers],
