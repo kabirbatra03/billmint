@@ -24,10 +24,10 @@ export default function InvoiceSuccessScreen() {
   const router = useRouter();
   const { id, source } = useLocalSearchParams<{ id?: string; source?: string }>();
   const { data: invoice, error, loading, refresh } = useInvoice(id);
-  const { owner, online } = useBillingSession();
+  const { owner, online, shop } = useBillingSession();
   const { data: session } = useSession();
   const { data: upiId, loading: loadingUpiId, error: upiError, refresh: refreshUpiId } = useShopUpiId();
-  const issuer = session?.user.id === owner ? session?.user.name : undefined;
+  const issuer = shop?.shopName ?? (session?.user.id === owner ? session?.user.name : undefined);
   const paymentUri = online && invoice && !invoice.pendingSync && !loading && !error
     ? invoiceUpiPaymentUri(upiId, issuer, invoice) : null;
   const paymentQr = useMemo(() => upiQrSvg(paymentUri), [paymentUri]);

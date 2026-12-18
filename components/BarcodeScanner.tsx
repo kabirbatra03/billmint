@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Barcode, Camera, Close } from '@/components/ui/icons';
 import { barcodeMatches } from '@/lib/barcode';
+import { useShopPermissions } from '@/lib/billing-session';
 import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
 import { useCartStore } from '@/store/cartStore';
@@ -28,6 +29,7 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
   const router = useRouter();
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
+  const { permissions: shopPermissions } = useShopPermissions();
   const [permission, requestPermission] = useCameraPermissions();
   const { data: products, loading, error } = useProducts();
   const [torch, setTorch] = useState(false);
@@ -101,6 +103,11 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
     }
 
     const { product, variant: exactVariant } = match;
+    if (!shopPermissions.canBill && shopPermissions.canInventory) {
+      blocked.current = true;
+      router.push({ pathname: '/inventory/edit', params: { id: product.id } } as any);
+      return;
+    }
     if (!exactVariant && product.variants.length > 1) {
       blocked.current = true;
       router.push({ pathname: '/product/[id]', params: { id: product.id, mode: 'scan' } });
@@ -198,7 +205,9 @@ export function BarcodeScanner({ captureSku, onClose, onPhoto }: Props) {
           {unknownCode ? (
             <View className="rounded-2xl bg-card p-4 gap-3">
               <Text accessibilityLiveRegion="polite" className="text-foreground font-semibold">{t('No product with code {unknownCode}', { unknownCode })}</Text>
-              <Button onPress={() => router.push({ pathname: '/inventory/add', params: { sku: unknownCode } })}>{t('Add as new item')}</Button>
+              {shopPermissions.canInventory && (
+                <Button onPress={() => router.push({ pathname: '/inventory/add', params: { sku: unknownCode } })}>{t('Add as new item')}</Button>
+              )}
               <Button variant="outline" onPress={scanAgain}>{t('Scan again')}</Button>
             </View>
           ) : (

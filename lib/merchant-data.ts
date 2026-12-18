@@ -109,17 +109,28 @@ function useResource<T>(path: `/api/${string}` | null, field: string, options?: 
 }
 
 function useCachedResource<K extends 'products' | 'customers' | 'profile'>(resource: K) {
-  const { owner, online } = useBillingSession();
+  const { owner, online, shop } = useBillingSession();
+  const allowed = shop?.status === 'active' && (
+    resource === 'products'
+      ? (shop.permissions.canBill || shop.permissions.canInventory)
+      : shop.permissions.canBill
+  );
   const { data, errors, unreachable, storageError } = useBillingSnapshot(owner);
   const refresh = useCallback(() => {
-    if (owner && online) void refreshBillingResource(owner, resource);
-  }, [owner, online, resource]);
+    if (owner && online && allowed) void refreshBillingResource(owner, resource);
+  }, [owner, online, allowed, resource]);
   useFocusEffect(refresh);
   const error = errors?.[resource] ?? storageError ?? (!online || unreachable ? 'No saved copy yet. Reconnect to load shop data.' : undefined);
   return {
-    data: useMemo(() => resource === 'products' ? availableProducts(data) as BillingData[K] : data[resource], [data, resource]),
+    data: useMemo(() => {
+      if (!allowed) return undefined;
+      if (resource === 'products') {
+        return (shop?.permissions.canBill ? availableProducts(data) : data.products) as BillingData[K];
+      }
+      return data[resource];
+    }, [allowed, data, resource, shop?.permissions.canBill]),
     error: data[resource] === undefined ? error : undefined,
-    loading: Boolean(owner && data[resource] === undefined && !error),
+    loading: Boolean(owner && allowed && data[resource] === undefined && !error),
     refresh,
   };
 }
@@ -150,10 +161,12 @@ export const useMarketplaceSyncJobs = () =>
   useResource<MarketplaceSyncJobItem[]>('/api/marketplaces/sync', 'jobs');
 
 export function useInvoices() {
-  const { owner } = useBillingSession();
+  const { owner, shop } = useBillingSession();
+  const canBill = Boolean(shop?.status === 'active' && shop.permissions.canBill);
   const { data } = useBillingSnapshot(owner);
-  const remote = useResource<InvoiceData[]>('/api/invoices', 'invoices', { syncedId: data.receipts[0]?.id });
+  const remote = useResource<InvoiceData[]>(canBill ? '/api/invoices' : null, 'invoices', { syncedId: data.receipts[0]?.id });
   const invoices = useMemo(() => {
+    if (!canBill) return [];
     const local = [...data.receipts, ...data.pending.map((bill) => bill.invoice)];
     if (!local.length) return remote.data;
     const merged = new Map(local.map((bill) => [bill.id, bill]));
@@ -161,7 +174,7 @@ export function useInvoices() {
       if (!merged.get(invoice.id)?.pendingSync) merged.set(invoice.id, invoice);
     }
     return [...merged.values()].sort((a, b) => b.issueDate.localeCompare(a.issueDate) || b.invoiceNumber.localeCompare(a.invoiceNumber));
-  }, [data, remote.data]);
+  }, [canBill, data, remote.data]);
   return { ...remote, data: invoices, error: invoices ? undefined : remote.error };
 }
 
@@ -174,10 +187,11 @@ export function useProduct(id?: string) {
 }
 
 export function useInvoice(id?: string) {
-  const { owner } = useBillingSession();
+  const { owner, shop } = useBillingSession();
+  const canBill = Boolean(shop?.status === 'active' && shop.permissions.canBill);
   const { data } = useBillingSnapshot(owner);
-  const pending = data.pending.find((bill) => bill.invoice.id === id)?.invoice;
-  const receipt = data.receipts.find((bill) => bill.id === id);
-  const remote = useResource<InvoiceData>(id && !pending ? `/api/invoices/${encodeURIComponent(id)}` : null, 'invoice');
-  return { ...remote, data: pending ?? remote.data ?? receipt };
+  const pending = canBill ? data.pending.find((bill) => bill.invoice.id === id)?.invoice : undefined;
+  const receipt = canBill ? data.receipts.find((bill) => bill.id === id) : undefined;
+  const remote = useResource<InvoiceData>(canBill && id && !pending ? `/api/invoices/${encodeURIComponent(id)}` : null, 'invoice');
+  return { ...remote, data: canBill ? (pending ?? remote.data ?? receipt) : undefined };
 }

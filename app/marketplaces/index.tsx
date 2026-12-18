@@ -311,7 +311,7 @@ function ConnectionCard({
 
 export default function MarketplaceSyncScreen() {
   const { t } = useLanguage();
-  const { owner, online } = useBillingSession();
+  const { owner, online, shop } = useBillingSession();
   const [activeTab, setActiveTab] = useState<Tab>('queue');
   const [search, setSearch] = useState('');
   const [syncing, setSyncing] = useState(false);
@@ -377,6 +377,22 @@ export default function MarketplaceSyncScreen() {
       });
     });
   }, [products, search, mappingLookup]);
+
+  if (shop && !shop.permissions.canManageMarketplaces) {
+    return (
+      <ScreenWrapper>
+        <Header title={t('Marketplace Sync')} />
+        <View className="px-4 py-8">
+          <View className="bg-card border border-border rounded-2xl p-5 gap-2">
+            <Text className="text-base font-semibold text-foreground">{t('Owner access required')}</Text>
+            <Text className="text-sm text-muted-foreground">
+              {t('Only the shop owner can manage marketplace sync.')}
+            </Text>
+          </View>
+        </View>
+      </ScreenWrapper>
+    );
+  }
 
   function refreshAll() {
     refreshConnections();

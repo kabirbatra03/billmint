@@ -3,6 +3,7 @@ import { api, ApiError } from '@/lib/api';
 import { readBillingValue, subscribeBillingStorage, withBillingLock, writeBillingValue } from '@/lib/billing-storage';
 import { acknowledgeBill, checkoutForSync, emptyBillingData, enqueueBill, reconcileStock, rejectBill, type BillingData, type PendingBill } from '@/lib/offline-billing-model';
 import type { CatalogProduct, InvoiceData, ShopTaxProfile } from '@/lib/merchant-data';
+import type { ShopContext } from '@/lib/shop-access';
 
 type Snapshot = {
   data: BillingData;
@@ -23,7 +24,7 @@ const signingOut = new Set<string>();
 const sessionKey = 'billmint.last-session';
 const storageKey = (owner: string) => `billmint.billing.${owner}`;
 
-type CachedSession = { owner: string; expiresAt: number };
+type CachedSession = { owner: string; expiresAt: number; shop?: ShopContext };
 
 export function cachedBillingSession(): CachedSession | null {
   try {
@@ -108,6 +109,13 @@ export async function saveLocalBill(owner: string, bill: PendingBill) {
 
 export function saveCachedShopTaxProfile(owner: string, profile: ShopTaxProfile | null) {
   return updateBilling(owner, (data) => ({ ...data, profile }));
+}
+
+export async function clearBillingCache(owner: string) {
+  await withBillingLock(storageKey(owner), () => {
+    writeBillingValue(storageKey(owner), null);
+    publish(owner, emptySnapshot);
+  });
 }
 
 export async function allowBillingSignOut<T>(owner: string, signOut: () => Promise<T>) {

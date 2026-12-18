@@ -4,19 +4,22 @@ import { products, productVariants, stockTransactions } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
 import { buildSyncJobStatements } from '@/lib/marketplace-sync';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
+import { redactProductCosts } from '@/lib/shop-access';
 import { and, eq, sql } from 'drizzle-orm';
 
 export async function GET(request: Request, { id }: { id: string }) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'billing_or_inventory');
+    if (access instanceof Response) return access;
 
     const product = await db.query.products.findFirst({
-      where: and(eq(products.ownerId, user.id), eq(products.id, id)),
+      where: and(eq(products.ownerId, access.shopId), eq(products.id, id)),
       with: { variants: true },
     });
-    return product ? Response.json({ product }) : apiError('Product not found.', 404);
+    return product
+      ? Response.json({ product: redactProductCosts(product, access.permissions) })
+      : apiError('Product not found.', 404);
   } catch (error) {
     return serverError(error);
   }
@@ -26,8 +29,8 @@ export async function GET(request: Request, { id }: { id: string }) {
 // meanwhile. `editId` makes a retried save apply its stock changes only once.
 export async function PATCH(request: Request, { id }: { id: string }) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'inventory');
+    if (access instanceof Response) return access;
 
     const { editId, name, costPrice, sellingPrice, stockChanges = [] } = await readBody(request);
     if (typeof editId !== 'string' || !/^[0-9a-z]{16,32}$/.test(editId)) {
@@ -52,12 +55,12 @@ export async function PATCH(request: Request, { id }: { id: string }) {
 
     return retryOnConflict(async () => {
       const product = await db.query.products.findFirst({
-        where: and(eq(products.ownerId, user.id), eq(products.id, id)),
+        where: and(eq(products.ownerId, access.shopId), eq(products.id, id)),
         with: { variants: true },
       });
       if (!product) return apiError('Product not found.', 404);
       const applied = await db.query.stockTransactions.findMany({
-        where: and(eq(stockTransactions.ownerId, user.id), eq(stockTransactions.referenceId, editId)),
+        where: and(eq(stockTransactions.ownerId, access.shopId), eq(stockTransactions.referenceId, editId)),
       });
       if (applied.length && (applied.length !== changes.size ||
         applied.some((entry) => changes.get(entry.productVariantId) !== entry.quantity))) {
@@ -81,7 +84,7 @@ export async function PATCH(request: Request, { id }: { id: string }) {
       }
       if (updates.length) {
         statements.push(guard(db, sql`not exists (select 1 from ${stockTransactions}
-          where ${stockTransactions.ownerId} = ${user.id} and ${stockTransactions.referenceId} = ${editId})`));
+          where ${stockTransactions.ownerId} = ${access.shopId} and ${stockTransactions.referenceId} = ${editId})`));
       }
 
       if (name !== undefined) {
@@ -101,20 +104,20 @@ export async function PATCH(request: Request, { id }: { id: string }) {
           .where(eq(productVariants.id, variantId)));
         statements.push(db.insert(stockTransactions).values({
           id: nanoid(),
-          ownerId: user.id,
+          ownerId: access.shopId,
           productVariantId: variantId,
           type: 'adjustment',
           quantity: change,
           reason: 'Stock edited',
           referenceId: editId,
-          metadata: { previousQty, stockQty },
+          metadata: { previousQty, stockQty, actorUserId: access.user.id },
         }));
       }
       if (updates.length) {
         statements.push(
           ...(await buildSyncJobStatements(
             db,
-            user.id,
+            access.shopId,
             updates.map(({ variantId, stockQty }) => ({ variantId, stockQty })),
             'stock_edit',
             now,

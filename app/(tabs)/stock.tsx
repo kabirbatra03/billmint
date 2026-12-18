@@ -9,6 +9,7 @@ import { colors } from '@/constants/colors';
 import { calculateMargin, categories, formatCurrency, type Category } from '@/constants/catalog';
 import { catalogSummary, matchesStockSearch, stockCategoryLabel, variantStock } from '@/lib/catalog';
 import { useProducts } from '@/lib/merchant-data';
+import { useShopPermissions } from '@/lib/billing-session';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
 function SummaryPill({
@@ -60,6 +61,7 @@ function CategoryChip({
 export default function StockScreen() {
   const { t } = useLanguage();
   const router = useRouter();
+  const { permissions } = useShopPermissions();
   const { data, error, loading } = useProducts();
   const products = useMemo(() => (data ?? []).map(catalogSummary), [data]);
   const [search, setSearch] = useState('');
@@ -79,6 +81,21 @@ export default function StockScreen() {
   );
   const lowStockCount = products.filter((p) => p.lowStock).length;
 
+  if (!permissions.canInventory) {
+    return (
+      <ScreenWrapper>
+        <View className="px-4 py-8">
+          <View className="bg-card border border-border rounded-2xl p-5 gap-2">
+            <Text className="text-base font-semibold text-foreground">{t('Inventory access required')}</Text>
+            <Text className="text-sm text-muted-foreground">
+              {t('Ask your shop owner to enable Inventory permission for your account.')}
+            </Text>
+          </View>
+        </View>
+      </ScreenWrapper>
+    );
+  }
+
   return (
     <ScreenWrapper contentClassName="pb-28">
       <View className="px-4 pt-2 pb-6 gap-4">
@@ -97,9 +114,11 @@ export default function StockScreen() {
           <Button variant="outline" size="sm" className="flex-1" onPress={() => router.push('/inventory/supplier-bill')}>
             {t('Scan supplier bill')}
           </Button>
-          <Button variant="outline" size="sm" className="flex-1" onPress={() => router.push('/marketplaces' as any)}>
-            {t('Marketplace Sync')}
-          </Button>
+          {permissions.canManageMarketplaces && (
+            <Button variant="outline" size="sm" className="flex-1" onPress={() => router.push('/marketplaces' as any)}>
+              {t('Marketplace Sync')}
+            </Button>
+          )}
         </View>
 
         {/* Summary Pills */}

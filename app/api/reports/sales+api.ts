@@ -3,12 +3,12 @@ import { db } from '@/db/client';
 import { invoiceItems, invoices } from '@/db/schema';
 import { apiError, serverError } from '@/lib/api-server';
 import { salesPeriodRange, summarizeSales } from '@/lib/sales-reports';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const params = new URL(request.url).searchParams;
     const period = params.get('period');
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     if (!range) return apiError('Use period=daily with date=YYYY-MM-DD or period=monthly with date=YYYY-MM.');
 
     const inPeriod = and(
-      eq(invoices.ownerId, user.id),
+      eq(invoices.ownerId, access.shopId),
       ne(invoices.status, 'cancelled'),
       gte(invoices.issueDate, range.start),
       lt(invoices.issueDate, range.end),

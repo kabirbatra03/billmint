@@ -7,7 +7,7 @@ import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency } from '@/constants/catalog';
 import { api } from '@/lib/api';
-import { useBillingSession } from '@/lib/billing-session';
+import { useBillingSession, useShopPermissions } from '@/lib/billing-session';
 import { cartLine, catalogSummary, variantCartQuantity, variantStock } from '@/lib/catalog';
 import { useProduct } from '@/lib/merchant-data';
 import { photoUri } from '@/lib/product-vision';
@@ -21,6 +21,7 @@ export default function ProductDetailScreen() {
   const insets = useSafeAreaInsets();
   const addItem = useCartStore((s) => s.addItem);
   const { owner, online } = useBillingSession();
+  const { permissions } = useShopPermissions();
 
   const { data, error, loading } = useProduct(id);
   const productId = data?.id;
@@ -78,7 +79,7 @@ export default function ProductDetailScreen() {
     <ScreenWrapper scroll={false} className="bg-background">
       <Header
         title={t('Select Variant')}
-        right={(
+        right={permissions.canInventory ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('Edit item')}
@@ -87,7 +88,7 @@ export default function ProductDetailScreen() {
           >
             <Text className="text-primary font-semibold">{t('Edit')}</Text>
           </Pressable>
-        )}
+        ) : undefined}
       />
 
       <View className="flex-1 px-4 pt-4">
@@ -95,14 +96,17 @@ export default function ProductDetailScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={jpeg ? t('Retake product photo') : t('Add product photo')}
+            disabled={!permissions.canInventory}
             onPress={() => router.push({ pathname: '/scan', params: { mode: 'product-photo', productId: product.id } })}
             className="w-40 h-40 bg-muted rounded-3xl overflow-hidden items-center justify-center mb-4"
           >
             {jpeg ? <Image source={{ uri: photoUri(jpeg) }} style={StyleSheet.absoluteFill} />
               : <Text className="text-7xl">{product.imageEmoji}</Text>}
-            <Text className="absolute bottom-2 rounded-full bg-card px-3 py-1 text-foreground">
-              {jpeg ? t('Retake photo') : t('Add photo')}
-            </Text>
+            {permissions.canInventory && (
+              <Text className="absolute bottom-2 rounded-full bg-card px-3 py-1 text-foreground">
+                {jpeg ? t('Retake photo') : t('Add photo')}
+              </Text>
+            )}
           </Pressable>
           <Text className="text-2xl font-bold text-foreground text-center">{product.name}</Text>
           <Text className="text-muted-foreground mt-1">{product.sku}</Text>
@@ -161,12 +165,14 @@ export default function ProductDetailScreen() {
         )}
       </View>
 
-      <View
-        className="px-4 pt-4 pb-6 border-t border-border bg-card"
-        style={{ paddingBottom: insets.bottom + 16 }}
-      >
-        <Button disabled={quantity > available} onPress={handleAddToCart} className="bg-success" textClassName="text-lg">{t('Add to Cart — {amount}', { amount: formatCurrency(total) })}</Button>
-      </View>
+      {permissions.canBill && (
+        <View
+          className="px-4 pt-4 pb-6 border-t border-border bg-card"
+          style={{ paddingBottom: insets.bottom + 16 }}
+        >
+          <Button disabled={quantity > available} onPress={handleAddToCart} className="bg-success" textClassName="text-lg">{t('Add to Cart — {amount}', { amount: formatCurrency(total) })}</Button>
+        </View>
+      )}
     </ScreenWrapper>
   );
 }

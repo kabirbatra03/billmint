@@ -4,19 +4,22 @@ import { productPhotos, products, productVariants } from '@/db/schema';
 import { apiError, isNonNegativeNumber, isRecord, readBody, serverError } from '@/lib/api-server';
 import { nanoid } from '@/lib/nanoid';
 import { isProductPhoto } from '@/lib/product-vision';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
+import { redactProductCosts } from '@/lib/shop-access';
 import { and, eq } from 'drizzle-orm';
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'billing_or_inventory');
+    if (access instanceof Response) return access;
 
     const rows = await db.query.products.findMany({
-      where: eq(products.ownerId, user.id),
+      where: eq(products.ownerId, access.shopId),
       with: { variants: true },
     });
-    return Response.json({ products: rows });
+    return Response.json({
+      products: rows.map((row) => redactProductCosts(row, access.permissions)),
+    });
   } catch (error) {
     return serverError(error);
   }
@@ -24,8 +27,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'inventory');
+    if (access instanceof Response) return access;
 
     const {
       name, sku, category, costPrice = 0, sellingPrice = 0, variants, imageEmoji, metadata, photo,
@@ -59,14 +62,14 @@ export async function POST(request: Request) {
     const productId = nanoid();
     return retryOnConflict(async () => {
       const existing = await db.query.products.findFirst({
-        where: and(eq(products.ownerId, user.id), eq(products.sku, cleanSku)),
+        where: and(eq(products.ownerId, access.shopId), eq(products.sku, cleanSku)),
       });
       if (existing) return apiError('SKU already exists.', 409);
 
       await runBatch(db, [
         db.insert(products).values({
           id: productId,
-          ownerId: user.id,
+          ownerId: access.shopId,
           name: name.trim(),
           sku: cleanSku,
           description: typeof category === 'string' ? category : null,

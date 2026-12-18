@@ -17,6 +17,12 @@ import * as stockSnapshot from '@/app/api/products/stock-snapshot+api';
 import * as supplierBill from '@/app/api/products/supplier-bill+api';
 import * as gstExport from '@/app/api/reports/gst-export+api';
 import * as sales from '@/app/api/reports/sales+api';
+import * as shopInvites from '@/app/api/shop/invites+api';
+import * as shopInvite from '@/app/api/shop/invites/[id]+api';
+import * as shopJoin from '@/app/api/shop/join+api';
+import * as shopMe from '@/app/api/shop/me+api';
+import * as shopMembers from '@/app/api/shop/members+api';
+import * as shopMember from '@/app/api/shop/members/[userId]+api';
 import * as shopPaymentProfile from '@/app/api/shop-payment-profile+api';
 import * as shopTaxProfile from '@/app/api/shop-tax-profile+api';
 import * as udhaar from '@/app/api/udhaar+api';
@@ -45,6 +51,12 @@ const routes: [string, Record<string, unknown>][] = [
   ['/api/products/:id/photo', productPhoto],
   ['/api/reports/gst-export', gstExport],
   ['/api/reports/sales', sales],
+  ['/api/shop/me', shopMe],
+  ['/api/shop/members', shopMembers],
+  ['/api/shop/members/:userId', shopMember],
+  ['/api/shop/invites', shopInvites],
+  ['/api/shop/invites/:id', shopInvite],
+  ['/api/shop/join', shopJoin],
   ['/api/shop-payment-profile', shopPaymentProfile],
   ['/api/shop-tax-profile', shopTaxProfile],
   ['/api/udhaar', udhaar],

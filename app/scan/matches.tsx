@@ -11,12 +11,14 @@ import { formatCurrency, calculateMargin } from '@/constants/catalog';
 import { catalogSummary, stockCategoryLabel } from '@/lib/catalog';
 import { barcodeMatches } from '@/lib/barcode';
 import { useProducts } from '@/lib/merchant-data';
+import { useShopPermissions } from '@/lib/billing-session';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
 const filters = ['Kurtis', 'Sarees', 'Sets', 'Dupattas'] as const;
 
 export default function MatchesScreen() {
   const { t } = useLanguage();
+  const { permissions } = useShopPermissions();
   const router = useRouter();
   const { barcode } = useLocalSearchParams<{ barcode?: string }>();
   const [query, setQuery] = useState('');
@@ -135,15 +137,19 @@ export default function MatchesScreen() {
 
                   <View className="flex-row items-center gap-2 mt-1">
                     <Badge variant="secondary">{stockCategoryLabel(product.category, t)}</Badge>
-                    <Text className="text-xs text-muted-foreground">{t('Margin {value1}%', { value1: calculateMargin(product.costPrice, product.sellingPrice) })}</Text>
+                    {permissions.canViewReports && (
+                      <Text className="text-xs text-muted-foreground">{t('Margin {value1}%', { value1: calculateMargin(product.costPrice, product.sellingPrice) })}</Text>
+                    )}
                   </View>
 
                   <View className="flex-row items-center justify-between mt-2">
                     <View className="flex-row items-baseline gap-2">
                       <Text className="text-foreground font-semibold">{formatCurrency(product.sellingPrice)}</Text>
-                      <Text className="text-muted-foreground text-xs line-through">
-                        {formatCurrency(product.costPrice)}
-                      </Text>
+                      {permissions.canViewReports && (
+                        <Text className="text-muted-foreground text-xs line-through">
+                          {formatCurrency(product.costPrice)}
+                        </Text>
+                      )}
                     </View>
 
                     <Pressable

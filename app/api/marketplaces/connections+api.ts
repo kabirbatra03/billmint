@@ -16,17 +16,17 @@ import {
   validateConnectionUpdate,
 } from '@/lib/marketplace-sync';
 import { nanoid } from '@/lib/nanoid';
-import { requireUser } from '@/lib/session-server';
+import { requireShopAccess } from '@/lib/session-server';
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const rows = await db
       .select()
       .from(marketplaceConnections)
-      .where(eq(marketplaceConnections.ownerId, user.id))
+      .where(eq(marketplaceConnections.ownerId, access.shopId))
       .all();
     const byMarketplace = new Map(rows.map((row) => [row.marketplace, row]));
 
@@ -45,8 +45,8 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const user = await requireUser(request);
-    if (user instanceof Response) return user;
+    const access = await requireShopAccess(request, 'owner');
+    if (access instanceof Response) return access;
 
     const body = await readBody(request);
     if (!isMarketplace(body.marketplace)) {
@@ -60,7 +60,7 @@ export async function PUT(request: Request) {
         .from(marketplaceConnections)
         .where(
           and(
-            eq(marketplaceConnections.ownerId, user.id),
+            eq(marketplaceConnections.ownerId, access.shopId),
             eq(marketplaceConnections.marketplace, marketplace),
           ),
         )
@@ -90,7 +90,7 @@ export async function PUT(request: Request) {
             .where(
               and(
                 eq(marketplaceConnections.id, existing.id),
-                eq(marketplaceConnections.ownerId, user.id),
+                eq(marketplaceConnections.ownerId, access.shopId),
               ),
             ),
         );
@@ -98,7 +98,7 @@ export async function PUT(request: Request) {
         statements.push(
           db.insert(marketplaceConnections).values({
             id: nanoid(),
-            ownerId: user.id,
+            ownerId: access.shopId,
             marketplace,
             mode,
             enabled,
@@ -126,9 +126,9 @@ export async function PUT(request: Request) {
           .innerJoin(products, eq(products.id, productVariants.productId))
           .where(
             and(
-              eq(marketplaceSkuMappings.ownerId, user.id),
+              eq(marketplaceSkuMappings.ownerId, access.shopId),
               eq(marketplaceSkuMappings.marketplace, marketplace),
-              eq(products.ownerId, user.id),
+              eq(products.ownerId, access.shopId),
             ),
           )
           .all();
@@ -144,7 +144,7 @@ export async function PUT(request: Request) {
               sql`exists (
                 select 1 from ${marketplaceSkuMappings}
                 where ${marketplaceSkuMappings.id} = ${row.mappingId}
-                  and ${marketplaceSkuMappings.ownerId} = ${user.id}
+                  and ${marketplaceSkuMappings.ownerId} = ${access.shopId}
                   and ${marketplaceSkuMappings.externalSku} = ${row.externalSku}
                   and ${marketplaceSkuMappings.externalProductId} is ${row.externalProductId ?? null}
               )`,
@@ -153,7 +153,7 @@ export async function PUT(request: Request) {
               .insert(marketplaceSyncJobs)
               .values({
                 id: nanoid(),
-                ownerId: user.id,
+                ownerId: access.shopId,
                 marketplace,
                 productVariantId: row.productVariantId,
                 externalSku: row.externalSku,
@@ -193,7 +193,7 @@ export async function PUT(request: Request) {
         .from(marketplaceConnections)
         .where(
           and(
-            eq(marketplaceConnections.ownerId, user.id),
+            eq(marketplaceConnections.ownerId, access.shopId),
             eq(marketplaceConnections.marketplace, marketplace),
           ),
         )
